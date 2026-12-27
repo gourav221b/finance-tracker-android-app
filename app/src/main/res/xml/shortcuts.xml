@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="add" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/shortcut_add">
+        <intent android:action="android.intent.action.RUN" android:targetPackage="in.devgg.hisab" android:targetClass="dev.gourav.hisab.MainActivity"><extra android:name="open" android:value="add" /></intent>
+    </shortcut>
+    <shortcut android:shortcutId="sync" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/shortcut_sync">
+        <intent android:action="android.intent.action.RUN" android:targetPackage="in.devgg.hisab" android:targetClass="dev.gourav.hisab.MainActivity"><extra android:name="open" android:value="sync" /></intent>
+    </shortcut>
+</shortcuts>
