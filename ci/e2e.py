@@ -66,10 +66,13 @@ for m in range(4):
 upi(9,436,"SWIGGY"); 
 sms(1,"123456 is your OTP for Rs.500.00 at AMAZON. Do not share it."); sms(1,"Rs.499 will be debited from your HDFC Bank A/c XX1234 on 15-12-25 for mandate."); sms(1,"lunch paid Rs.300 bhai, sent it","+919812345678")
 real=len(msgs)-3
-q=lambda s:"'"+s.replace("'","'\\''")+"'"
-with open("ins.sh","w") as f:
-    for d,s,b in msgs: f.write(f"content insert --uri content://sms/inbox --bind address:s:{q(s)} --bind body:s:{q(b.replace(':','.') if False else b)} --bind date:l:{d} --bind read:i:1\n")
-sh("push","ins.sh","/data/local/tmp/ins.sh"); shell("appops set com.android.shell WRITE_SMS allow; cmd appops set com.android.shell WRITE_SMS allow"); r=subprocess.run(["adb","shell","sh /data/local/tmp/ins.sh"],capture_output=True,text=True,timeout=900); print("insert output",r.stdout[:600],r.stderr[:600])
+DB="/data/user_de/0/com.android.providers.telephony/databases/mmssms.db"
+q=lambda s:"'"+s.replace("'","''")+"'"
+def seed(rows,name):
+    with open(name,"w") as f:
+        f.write("BEGIN;\n"+"".join(f"INSERT INTO sms(thread_id,address,date,date_sent,read,type,body) VALUES(1,{q(x)},{d},{d},1,1,{q(b)});\n" for d,x,b in rows)+"COMMIT;\n")
+    sh("push",name,"/data/local/tmp/"+name); r=subprocess.run(["adb","shell",f"sqlite3 {DB} < /data/local/tmp/{name}"],capture_output=True,text=True); print("seed",r.stdout[:300],r.stderr[:300])
+seed(msgs,"ins.sql")
 n=shell("content query --uri content://sms/inbox --projection _id | grep -c Row").strip(); print("messages on phone:",n,"real payments:",real)
 # ---- first run ----
 print(sh("install","-r","hisab.apk",t=200)); shell("logcat -b crash -c")
@@ -88,9 +91,10 @@ tap("Sync",exact=True); shot("12-sync"); tap("Read new messages"); expect("nothi
 start("--es open add"); time.sleep(1); type_("250"); b=find("Paid to"); shell(f"input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}") if b else None; time.sleep(1); type_("Arsalan"); back(); shot("13-add"); tap("Save",exact=True); start("--es open transactions"); expect("added by hand","Arsalan"); crashed()
 # ---- files ----
 def share(path,mime):
-    name=os.path.basename(path); sh("push",path,"/sdcard/Download/"+name); print(shell(f"content call --uri content://media --method scan_file --arg /sdcard/Download/{name}; content call --uri content://media --method scan_volume --arg external_primary")); time.sleep(2)
-    r=shell(f"content query --uri content://media/external/file --projection _id:_display_name"); m=[l for l in r.splitlines() if name in l]; i=re.search(r"_id=(\d+)",m[-1]).group(1) if m else "0"
-    print("file id",i); shell("logcat -c"); print(shell(f"am start -W -a android.intent.action.SEND -t {mime} --eu android.intent.extra.STREAM content://media/external/file/{i} --grant-read-uri-permission -n {PKG}/dev.gourav.hisab.MainActivity")); time.sleep(4); print("\n".join(l for l in shell("logcat -d").splitlines() if "ermission" in l or "hisab" in l)[:2500])
+    name=os.path.basename(path); sh("push",path,"/sdcard/Download/"+name); shell(f"content call --uri content://media --method scan_file --arg /sdcard/Download/{name}"); time.sleep(2)
+    start("--es open sync"); tap("Import a statement"); time.sleep(3)
+    if not find(name): tap("Show roots",must=False); tap("Downloads",exact=True,must=False); time.sleep(2)
+    shot("picker-"+name.replace(".","-")); tap(name); time.sleep(3)
 share("ci/statement.xls","application/vnd.ms-excel"); expect("xls: two new, one already here","2 new, 1 probably here already"); shot("14-xls-review"); tap("Add 2 transactions"); time.sleep(2); crashed()
 share("ci/locked.pdf","application/pdf"); expect("pdf asks for password","This statement is locked"); shot("15-pdf-locked"); 
 def pw(v):
@@ -109,7 +113,7 @@ tap("Transactions",exact=True); tap("Arsalan"); shot("22-edit"); tap("Shopping",
 # ---- reminder after days without a sync ----
 shell("cmd notification post x x x >/dev/null"); shell("pm grant "+PKG+" android.permission.POST_NOTIFICATIONS"); shell("input keyevent 3")
 shell("settings put global auto_time 0"); t=int(time.time())+4*86400; shell(f"date @{t}"); shell("am broadcast -a android.intent.action.TIME_SET >/dev/null"); 
-sh("shell","content insert --uri content://sms/inbox --bind address:s:VM-HDFCBK --bind body:s:'Sent Rs.75.00 From HDFC Bank A/C *1234 To TEA JUNCTION On 01/01/26 Ref 699999999999' --bind date:l:%d --bind read:i:1"%(t*1000-3600000))
+seed([(t*1000-3600000,"VM-HDFCBK","Sent Rs.75.00 From HDFC Bank A/C *1234 To TEA JUNCTION On 01/01/26 Ref 699999999999")],"late.sql")
 time.sleep(2); print(shell("date"))
 jobs=shell("dumpsys jobscheduler "+PKG); ids=sorted(set(re.findall(r"JOB [^\n]*?/(\d+)[: ]",jobs))); print(jobs[:1500] if not ids else ""); print("jobs",ids)
 for i in ids: print(shell(f"cmd jobscheduler run -f {PKG} {i}"))

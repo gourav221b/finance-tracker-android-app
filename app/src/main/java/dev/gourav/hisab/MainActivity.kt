@@ -81,9 +81,10 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun read(intent: Intent): Incoming? = when (intent.action) {
-        Intent.ACTION_SEND -> IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)?.let { Incoming(file = it) }
+        Intent.ACTION_SEND -> IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+            // Only files another app has granted, never a raw path into this app's own storage.
+            ?.takeIf { it.scheme == "content" && it.authority?.startsWith(packageName) != true }?.let { Incoming(file = it) }
             ?: intent.getStringExtra(Intent.EXTRA_TEXT)?.let { Incoming(text = it) }
-        Intent.ACTION_VIEW -> intent.data?.takeIf { it.scheme == "content" }?.let { Incoming(file = it) }
         else -> intent.getStringExtra("open")?.let { Incoming(open = it) }
     }
 
