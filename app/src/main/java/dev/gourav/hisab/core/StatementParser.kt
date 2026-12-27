@@ -120,7 +120,7 @@ object StatementParser {
             fun cell(i: Int) = if (i >= 0) row.getOrNull(i).orEmpty() else ""
             val date = Dates.parse(cell(map.date), us)
             if (date == null) { if (row.count { it.isNotEmpty() } > 2) skipped++; continue }
-            val signed: Long? = if (map.debit >= 0 && map.credit >= 0) {
+            val signed: Long? = if (map.amount < 0) {
                 val out = Amounts.parse(cell(map.debit))?.let { kotlin.math.abs(it) } ?: 0
                 val inn = Amounts.parse(cell(map.credit))?.let { kotlin.math.abs(it) } ?: 0
                 (inn - out).takeIf { it != 0L }
@@ -139,7 +139,13 @@ object StatementParser {
             val time = Dates.time(cell(map.date))
             rows.add(StatementRow(build(date, time, signed, cell(map.description), cell(map.ref), Amounts.parse(cell(map.balance)), hint, seen), cell(map.category).ifBlank { null }))
         }
-        return ParsedStatement(rows, skipped, hint)
+        return ParsedStatement(oldestFirst(rows), skipped, hint)
+    }
+
+    /** Puts rows in the order they happened and keeps that order within a day, so the last balance really is the last. */
+    fun oldestFirst(rows: List<StatementRow>): List<StatementRow> {
+        val sorted = if (rows.size > 1 && rows.first().candidate.date > rows.last().candidate.date) rows.reversed() else rows
+        return sorted.mapIndexed { i, r -> r.copy(candidate = r.candidate.copy(date = r.candidate.date + i % 1000)) }
     }
 
     fun accountIn(text: String): String? =
@@ -258,7 +264,7 @@ object PdfStatement {
             }
             rows.add(StatementRow(StatementParser.build(l.date, l.time, kotlin.math.abs(amount) * direction, l.text, "", balanceOf(l), hint, seen)))
         }
-        return ParsedStatement(rows, skipped, hint)
+        return ParsedStatement(StatementParser.oldestFirst(rows), skipped, hint)
     }
 
     private fun amountsIn(s: String) = AMOUNT.findAll(s).mapNotNull { m -> Amounts.parse(m.groupValues[1])?.let { it to m.groupValues[2].lowercase() } }.toList()
