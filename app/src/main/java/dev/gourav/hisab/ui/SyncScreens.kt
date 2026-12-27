@@ -75,10 +75,10 @@ private fun rememberReader(vm: HisabViewModel, onReview: () -> Unit): Reader {
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) vm.readMessages(since, onReview) else blocked = true }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { vm.openFile(it, onReview = onReview) } }
     if (blocked) AlertDialog(
-        onDismissRequest = { blocked = false }, title = { Text("Android is blocking messages", style = MaterialTheme.typography.titleLarge) },
+        onDismissRequest = { blocked = false }, title = { Text("Hisab can't read messages yet", style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(12.dp)) {
-                Text("Hisab needs your permission to read bank messages. Newer Android versions switch this off for apps that don't come from the Play Store.")
+                Text("Hisab needs your permission to read bank messages. If you weren't asked, or the switch is greyed out, that's Android being careful with apps from outside the Play Store.")
                 Text("1. Open Hisab's app info below.\n2. Tap the three dots at the top and choose \"Allow restricted settings\". Skip this if you don't see it.\n3. Tap Permissions, then SMS, then Allow.\n4. Come back and sync again.")
                 Text("You can also import a statement, or copy a bank message and paste it here.")
             }
@@ -108,7 +108,7 @@ fun Sync(vm: HisabViewModel, state: AppState, nav: NavHostController, onReview: 
                     val days = if (s.lastSync == 0L) -1 else ChronoUnit.DAYS.between(s.lastSync.toDay(), today)
                     Text(if (days < 0) "Not synced yet" else "Synced ${ago(days)}", style = MaterialTheme.typography.displaySmall)
                     val latest = state.txs.firstOrNull { it.source == Source.SMS || it.source == Source.FILE }
-                    Text(if (latest == null) "Start with your messages, or bring in a statement." else "The latest transaction read is from ${friendlyDay(latest.date.toDay(), today).replaceFirstChar { it.lowercase() }.let { d -> if (d == "today" || d == "yesterday") d else friendlyDay(latest.date.toDay(), today) }}.", style = MaterialTheme.typography.bodyLarge, color = c.soft)
+                    Text(if (latest == null) "Start with your messages, or bring in a statement." else "The latest one read is from ${friendlyDay(latest.date.toDay(), today).let { d -> if (d == "Today" || d == "Yesterday") d.lowercase() else d }}.", style = MaterialTheme.typography.bodyLarge, color = c.soft)
                     Spacer(Modifier.height(18.dp))
                     Button({ reader.messages(null) }, Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(12.dp)) { Text(if (s.lastSmsSync == 0L) "Read the last 3 months of messages" else "Read new messages") }
                 }

@@ -106,7 +106,9 @@ fun Page(title: String, onBack: (() -> Unit)?, actions: @Composable RowScope.() 
 @Composable
 fun FormPage(title: String, onBack: () -> Unit, actions: @Composable RowScope.() -> Unit = {}, save: String? = null, canSave: Boolean = true, onSave: () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) =
     Page(title, onBack, actions, bottom = {
-        if (save != null) Button(onSave, Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = Edge, vertical = 12.dp).height(52.dp), enabled = canSave, shape = RoundedCornerShape(12.dp)) { Text(save) }
+        if (save != null) Box(Modifier.background(LocalInk.current.paper).navigationBarsPadding().padding(horizontal = Edge, vertical = 12.dp)) {
+            Button(onSave, Modifier.fillMaxWidth().height(52.dp), enabled = canSave, shape = RoundedCornerShape(12.dp)) { Text(save) }
+        }
     }) { pad -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(pad).padding(bottom = 28.dp), content = content) }
 
 @Composable

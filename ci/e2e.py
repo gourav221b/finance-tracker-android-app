@@ -20,7 +20,7 @@ def texts(): return [t or d for t,d,_,_ in nodes() if t or d]
 def find(q,exact=False):
     for t,d,b,_ in nodes():
         for v in (t,d):
-            if v and (v==q if exact else q.lower() in v.lower()) and b[3]>b[1]: return b
+            if v and (v.lower()==q.lower() if exact else q.lower() in v.lower()) and b[3]>b[1]: return b
 def tap(q,exact=False,scroll=0,must=True):
     for i in range(scroll+1):
         for _ in range(3):
@@ -69,14 +69,14 @@ real=len(msgs)-3
 q=lambda s:"'"+s.replace("'","'\\''")+"'"
 with open("ins.sh","w") as f:
     for d,s,b in msgs: f.write(f"content insert --uri content://sms/inbox --bind address:s:{q(s)} --bind body:s:{q(b.replace(':','.') if False else b)} --bind date:l:{d} --bind read:i:1\n")
-sh("push","ins.sh","/data/local/tmp/ins.sh"); shell("sh /data/local/tmp/ins.sh",t=600)
+sh("push","ins.sh","/data/local/tmp/ins.sh"); shell("appops set com.android.shell WRITE_SMS allow; cmd appops set com.android.shell WRITE_SMS allow"); r=subprocess.run(["adb","shell","sh /data/local/tmp/ins.sh"],capture_output=True,text=True,timeout=900); print("insert output",r.stdout[:600],r.stderr[:600])
 n=shell("content query --uri content://sms/inbox --projection _id | grep -c Row").strip(); print("messages on phone:",n,"real payments:",real)
 # ---- first run ----
 print(sh("install","-r","hisab.apk",t=200)); shell("logcat -b crash -c")
 start(); expect("welcome","How do you want to start"); shot("01-welcome"); crashed()
 tap("Read my bank messages"); tap("Allow",exact=True,must=False)
 expect("review opens","Check before saving"); expect("all payments found",f"Add {real} transactions"); shot("02-review")
-tap(f"Add {real}"); time.sleep(2); tap("Allow",exact=True,must=False); expect("home","Not synced" if False else "Synced today"); time.sleep(5); shot("03-home"); crashed()
+tap(f"Add {real}"); time.sleep(2); tap("Allow",exact=True,must=False); expect("home","Synced today"); time.sleep(11); shot("03-home"); crashed()
 tap("Set a monthly limit"); type_("") ; b=find("Limit in"); shell(f"input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}") if b else None; time.sleep(1); type_("45000"); back(); shot("04-budget"); tap("Save budget"); expect("days maths","a day for the next"); shot("05-home-limit")
 swipe(); shot("06-home-lower"); swipe(False)
 tap("Transactions",exact=True); expect("list","Today") ; shot("07-transactions")
@@ -88,9 +88,9 @@ tap("Sync",exact=True); shot("12-sync"); tap("Read new messages"); expect("nothi
 start("--es open add"); time.sleep(1); type_("250"); b=find("Paid to"); shell(f"input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}") if b else None; time.sleep(1); type_("Arsalan"); back(); shot("13-add"); tap("Save",exact=True); start("--es open transactions"); expect("added by hand","Arsalan"); crashed()
 # ---- files ----
 def share(path,mime):
-    name=os.path.basename(path); sh("push",path,"/sdcard/Download/"+name); shell(f"content call --uri content://media --method scan_volume --arg external_primary"); time.sleep(2)
+    name=os.path.basename(path); sh("push",path,"/sdcard/Download/"+name); print(shell(f"content call --uri content://media --method scan_file --arg /sdcard/Download/{name}; content call --uri content://media --method scan_volume --arg external_primary")); time.sleep(2)
     r=shell(f"content query --uri content://media/external/file --projection _id:_display_name"); m=[l for l in r.splitlines() if name in l]; i=re.search(r"_id=(\d+)",m[-1]).group(1) if m else "0"
-    print(shell(f"am start -W -a android.intent.action.SEND -t {mime} --eu android.intent.extra.STREAM content://media/external/file/{i} --grant-read-uri-permission -n {PKG}/dev.gourav.hisab.MainActivity")); time.sleep(4)
+    print("file id",i); shell("logcat -c"); print(shell(f"am start -W -a android.intent.action.SEND -t {mime} --eu android.intent.extra.STREAM content://media/external/file/{i} --grant-read-uri-permission -n {PKG}/dev.gourav.hisab.MainActivity")); time.sleep(4); print("\n".join(l for l in shell("logcat -d").splitlines() if "ermission" in l or "hisab" in l)[:2500])
 share("ci/statement.xls","application/vnd.ms-excel"); expect("xls: two new, one already here","2 new, 1 probably here already"); shot("14-xls-review"); tap("Add 2 transactions"); time.sleep(2); crashed()
 share("ci/locked.pdf","application/pdf"); expect("pdf asks for password","This statement is locked"); shot("15-pdf-locked"); 
 def pw(v):
@@ -111,7 +111,7 @@ shell("cmd notification post x x x >/dev/null"); shell("pm grant "+PKG+" android
 shell("settings put global auto_time 0"); t=int(time.time())+4*86400; shell(f"date @{t}"); shell("am broadcast -a android.intent.action.TIME_SET >/dev/null"); 
 sh("shell","content insert --uri content://sms/inbox --bind address:s:VM-HDFCBK --bind body:s:'Sent Rs.75.00 From HDFC Bank A/C *1234 To TEA JUNCTION On 01/01/26 Ref 699999999999' --bind date:l:%d --bind read:i:1"%(t*1000-3600000))
 time.sleep(2); print(shell("date"))
-jobs=shell("dumpsys jobscheduler "+PKG); ids=sorted(set(re.findall(r"JOB #u0a\d+/(\d+)",jobs))); print("jobs",ids)
+jobs=shell("dumpsys jobscheduler "+PKG); ids=sorted(set(re.findall(r"JOB [^\n]*?/(\d+)[: ]",jobs))); print(jobs[:1500] if not ids else ""); print("jobs",ids)
 for i in ids: print(shell(f"cmd jobscheduler run -f {PKG} {i}"))
 time.sleep(8); nt=shell("dumpsys notification --noredact"); m=re.findall(r"android\.(?:title|text)=String \((.*?)\)\n",nt); print("notifications:",m)
 if not any("Not synced for" in x for x in m): fails.append("sync reminder"); 
