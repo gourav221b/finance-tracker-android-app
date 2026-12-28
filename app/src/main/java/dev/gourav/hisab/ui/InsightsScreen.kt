@@ -18,6 +18,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -33,6 +35,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import dev.gourav.hisab.core.Cadence
@@ -101,8 +105,8 @@ fun InsightsScreen(state: AppState, nav: NavHostController) {
                         item {
                             val main = if (slices.size <= 6) slices else slices.take(5)
                             val rest = slices.drop(main.size).sumOf { it.amount }
-                            val parts = main.map { s -> Part(state.categoryById[s.key]?.name ?: "No category", iconOf(state.categoryById[s.key]?.icon), s.amount) } +
-                                if (rest > 0) listOf(Part("${slices.size - main.size} more", iconOf("dots"), rest)) else emptyList()
+                            val parts = main.map { s -> Part(state.categoryById[s.key]?.name ?: "No category", iconOf(state.categoryById[s.key]?.icon), s.amount, categoryColor(state, s.key)) } +
+                                if (rest > 0) listOf(Part("${slices.size - main.size} more", iconOf("dots"), rest, restColor())) else emptyList()
                             Ring(parts, slice, { slice = it })
                         }
                         items(slices, key = { "c${it.key}" }) { s ->
@@ -123,6 +127,18 @@ fun InsightsScreen(state: AppState, nav: NavHostController) {
                         RunningTotal(Insights.byDay(list, period), Insights.byDay(Insights.inside(all, prior), prior), period, today, limit, if (back == 0) "This ${span.name.lowercase()}" else periodName(period), if (back == 0) "Last ${span.name.lowercase()}" else periodName(prior))
                         Insights.projection(list, period, today)?.let { Text("Heading for about ${money.format(it)} by the end.", Modifier.padding(horizontal = Edge).padding(top = 10.dp), style = MaterialTheme.typography.bodyMedium, color = c.soft) }
                     }
+                    item(key = "stack") {
+                        Heading("By category")
+                        val periods = remember(period) { (5 downTo 0).map { cal.shift(period, -it) } }
+                        val byPeriod = remember(all, period) { periods.map { p -> Insights.byCategory(Insights.inside(all, p)).associate { it.key to it.amount } } }
+                        val ranked = remember(byPeriod) { byPeriod.flatMap { it.entries }.groupBy({ it.key }, { it.value }).mapValues { it.value.sum() }.entries.sortedByDescending { it.value }.map { it.key } }
+                        val main = if (ranked.size <= 7) ranked else ranked.take(6)
+                        val rest = ranked.drop(main.size)
+                        val layers = main.map { k -> Layer(state.categoryById[k]?.name ?: "No category", categoryColor(state, k), byPeriod.map { it[k] ?: 0 }) } +
+                            if (rest.isEmpty()) emptyList() else listOf(Layer("${rest.size} more", restColor(), byPeriod.map { m -> rest.sumOf { m[it] ?: 0L } }))
+                        if (layers.isEmpty()) Text("Nothing spent in these six.", Modifier.padding(horizontal = Edge), style = MaterialTheme.typography.bodyLarge, color = c.soft)
+                        else Stack(periods, layers, period, ::shortPeriod) { back += it }
+                    }
                     item(key = "inout") {
                         Heading("Received and spent")
                         val data = remember(all, period) { (5 downTo 0).map { n -> cal.shift(period, -n).let { p -> Insights.inside(all, p).let { Triple(p, Insights.earned(it), Insights.spent(it)) } } } }
@@ -137,7 +153,7 @@ fun InsightsScreen(state: AppState, nav: NavHostController) {
                     if (changes.isNotEmpty() && Insights.spent(before) > 0) {
                         item(key = "changed") { Heading("What changed") }
                         items(changes, key = { "x${it.categoryId}" }) { ch ->
-                            Line(state.categoryById[ch.categoryId]?.name ?: "No category", subtitle = if (ch.before == 0L) "Nothing by this point last time" else "${money.format(ch.before)} by this point last time",
+                            Line(state.categoryById[ch.categoryId]?.name ?: "No category", leading = { Dot(iconOf(state.categoryById[ch.categoryId]?.icon), categoryColor(state, ch.categoryId)) }, subtitle = if (ch.before == 0L) "Nothing by this point last time" else "${money.format(ch.before)} by this point last time",
                                 trailing = { Text("${money.format(abs(ch.difference))} ${if (ch.difference > 0) "more" else "less"}", style = figures, color = if (ch.difference > 0) c.ink else c.good) })
                         }
                     }
@@ -167,7 +183,7 @@ fun InsightsScreen(state: AppState, nav: NavHostController) {
 
 /** One category, or uncategorised spending when [id] is null: how it moves, where it goes, and every payment. */
 @Composable
-fun SpendScreen(state: AppState, nav: NavHostController, id: Long?, span: Span, startBack: Int, account: Long?) {
+fun SpendScreen(vm: HisabViewModel, state: AppState, nav: NavHostController, id: Long?, span: Span, startBack: Int, account: Long?) {
     var back by rememberSaveable { mutableIntStateOf(startBack) }
     val c = LocalInk.current
     val money = LocalMoney.current
@@ -178,25 +194,42 @@ fun SpendScreen(state: AppState, nav: NavHostController, id: Long?, span: Span, 
     val list = remember(all, period) { Insights.inside(all, period) }
     val spent = Insights.spent(list)
     val places = remember(list) { Insights.merchants(list) }
-    Page(state.categoryById[id]?.name ?: "No category", { nav.popBackStack(); Unit }) { pad ->
+    val category = state.categoryById[id]
+    val color = categoryColor(state, id)
+    var coloring by remember { mutableStateOf(false) }
+    Page(category?.name ?: "No category", { nav.popBackStack(); Unit }, actions = {
+        if (category != null) {
+            IconButton({ coloring = true }) { Icon(Icons.Outlined.Palette, "Change colour", tint = color) }
+            IconButton({ nav.navigate("category/${category.id}") }) { Icon(Icons.Outlined.Edit, "Edit category", tint = c.soft) }
+        }
+    }) { pad ->
         LazyColumn(Modifier.fillMaxSize().padding(pad), contentPadding = PaddingValues(bottom = 40.dp)) {
             item {
                 Column(Modifier.padding(horizontal = Edge, vertical = 6.dp)) {
                     Text(money.format(spent), style = MaterialTheme.typography.displayMedium)
                     Text("in ${count(list.size, "payment")}, ${periodName(period)}" + (state.accountById[account]?.let { " from ${it.name}" } ?: ""), style = MaterialTheme.typography.bodyLarge, color = c.soft)
                 }
-                Trend((5 downTo 0).map { n -> cal.shift(period, -n).let { it to Insights.spent(Insights.inside(all, it)) } }, period, ::shortPeriod) { back += it }
+                Trend((5 downTo 0).map { n -> cal.shift(period, -n).let { it to Insights.spent(Insights.inside(all, it)) } }, period, ::shortPeriod, color) { back += it }
             }
             if (places.size > 1) {
                 item { Heading("Places") }
-                items(places.take(6), key = { "p${it.name}" }) { m -> PlaceBar(m.name, m.amount, m.count, places[0].amount) }
+                items(places.take(6), key = { "p${it.name}" }) { m -> PlaceBar(m.name, m.amount, m.count, places[0].amount, color) }
             }
             item { Heading("Payments") }
             if (list.isEmpty()) item { Text("None in this period. Tap another bar above.", Modifier.padding(horizontal = Edge), style = MaterialTheme.typography.bodyLarge, color = c.soft) }
             items(list, key = { it.id }) { t -> TxLine(t, state, showDate = true) { nav.navigate("tx/${t.id}") } }
         }
     }
+    if (coloring && category != null) CategoryColorDialog(state, category, { coloring = false }) { vm.recolor(category, it); coloring = false }
 }
+
+/** Spending without a category is grey, like the category for everything else. */
+@Composable
+private fun categoryColor(state: AppState, id: Long?) = markColor(state.categoryById[id]?.color ?: 11)
+
+/** Several small categories together, which belong to none of the colours. */
+@Composable
+private fun restColor() = LocalInk.current.let { lerp(it.line, it.soft, 0.45f) }
 
 @Composable
 private fun CategoryBar(state: AppState, id: Long?, amount: Long, payments: Int, total: Long, top: Long, onClick: () -> Unit) {
@@ -210,7 +243,7 @@ private fun CategoryBar(state: AppState, id: Long?, amount: Long, payments: Int,
                 Text(LocalMoney.current.format(amount), style = figures)
             }
             Spacer(Modifier.height(5.dp))
-            Meter(amount.toFloat() / top, height = 4.dp)
+            Meter(amount.toFloat() / top, height = 5.dp, color = markColor(category?.color ?: 11))
             Spacer(Modifier.height(4.dp))
             val share = amount * 100 / total.coerceAtLeast(1)
             Text("${if (share == 0L) "Under 1" else share}% in ${count(payments, "payment")}", style = MaterialTheme.typography.bodyMedium, color = LocalInk.current.soft)
@@ -219,7 +252,7 @@ private fun CategoryBar(state: AppState, id: Long?, amount: Long, payments: Int,
 }
 
 @Composable
-private fun PlaceBar(name: String, amount: Long, payments: Int, top: Long) {
+private fun PlaceBar(name: String, amount: Long, payments: Int, top: Long, color: Color? = null) {
     val money = LocalMoney.current
     Column(Modifier.fillMaxWidth().padding(horizontal = Edge, vertical = 9.dp)) {
         Row {
@@ -228,7 +261,7 @@ private fun PlaceBar(name: String, amount: Long, payments: Int, top: Long) {
             Text(money.format(amount), style = figures)
         }
         Spacer(Modifier.height(5.dp))
-        Meter(amount.toFloat() / top, height = 4.dp)
+        Meter(amount.toFloat() / top, height = 4.dp, color = color)
         Spacer(Modifier.height(4.dp))
         Text(if (payments == 1) "1 payment" else "$payments payments, about ${money.format(amount / payments)} each", style = MaterialTheme.typography.bodyMedium, color = LocalInk.current.soft)
     }

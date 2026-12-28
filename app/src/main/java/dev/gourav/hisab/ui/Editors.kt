@@ -1,7 +1,6 @@
 package dev.gourav.hisab.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -14,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -187,7 +185,7 @@ fun EditAccount(vm: HisabViewModel, state: AppState, id: Long, done: () -> Unit)
         Field("Balance right now", balance, { balance = it }, number = true, helper = if (kind == AccountKind.CARD) "Use a minus sign for money you owe" else "Hisab keeps it current from here")
         if (kind != AccountKind.CASH) Field("Last 3 or 4 digits", digits, { digits = it }, helper = "How messages find this account. Add its debit card too, separated by a comma, such as 1234, 4321.")
         Heading("Colour")
-        ColorRow(color) { color = it }
+        Column(Modifier.padding(horizontal = Edge - 9.dp)) { ColorGrid(color, icon = accountIcon(kind)) { color = it } }
         SwitchLine("Count in the total", null, inTotal) { inTotal = it }
         SwitchLine("Hide this account", "Its transactions stay", archived) { archived = it }
         if (old != null) {
@@ -203,25 +201,12 @@ fun EditAccount(vm: HisabViewModel, state: AppState, id: Long, done: () -> Unit)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ColorRow(value: Int, onPick: (Int) -> Unit) {
-    val names = listOf("Green", "Orange", "Blue", "Olive", "Purple", "Brown", "Mustard", "Indigo", "Rose", "Magenta", "Teal", "Grey")
-    FlowRow(Modifier.fillMaxWidth().padding(horizontal = Edge - 6.dp), maxItemsInEachRow = 6) {
-        markColors.indices.forEach { i ->
-            Box(Modifier.weight(1f).height(52.dp).selectable(i == value, role = Role.RadioButton) { onPick(i) }.semantics { contentDescription = names[i] }, Alignment.Center) {
-                Box(Modifier.size(if (i == value) 38.dp else 30.dp).then(if (i == value) Modifier.border(2.dp, LocalInk.current.ink, CircleShape).padding(5.dp) else Modifier).clip(CircleShape).background(markColor(i)))
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
 fun EditCategory(vm: HisabViewModel, state: AppState, id: Long, done: () -> Unit) {
     val old = remember { state.categoryById[id] }
     var name by rememberSaveable { mutableStateOf(old?.name.orEmpty()) }
     var type by rememberSaveable { mutableStateOf(old?.type ?: TxType.EXPENSE) }
     var icon by rememberSaveable { mutableStateOf(old?.icon ?: "star") }
-    var color by rememberSaveable { mutableStateOf(old?.color ?: 0) }
+    var color by rememberSaveable { mutableStateOf(old?.color ?: freeColor(state)) }
     var counts by rememberSaveable { mutableStateOf(old?.counts ?: true) }
     var archived by rememberSaveable { mutableStateOf(old?.archived ?: false) }
     var asking by remember { mutableStateOf(false) }
@@ -234,7 +219,7 @@ fun EditCategory(vm: HisabViewModel, state: AppState, id: Long, done: () -> Unit
         if (old == null) Chips(listOf(TxType.EXPENSE to "Spending", TxType.INCOME to "Income"), type) { type = it }
         Row(Modifier.padding(start = Edge), verticalAlignment = Alignment.CenterVertically) { Dot(iconOf(icon), markColor(color), 48.dp); Field("Name", name, { name = it }, Modifier.weight(1f)) }
         Heading("Colour")
-        ColorRow(color) { color = it }
+        Column(Modifier.padding(horizontal = Edge - 9.dp)) { ColorGrid(color, sameColor(state, color, type, id), iconOf(icon)) { color = it } }
         Heading("Icon")
         FlowRow(Modifier.fillMaxWidth().padding(horizontal = Edge - 6.dp), maxItemsInEachRow = 6) {
             iconSet.forEach { (key, image) ->

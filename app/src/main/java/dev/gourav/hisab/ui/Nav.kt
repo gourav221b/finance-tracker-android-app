@@ -135,7 +135,7 @@ fun HisabNav(vm: HisabViewModel, state: AppState, incoming: Incoming?, onHandled
             composable("pick") { PickAccounts(vm, state, back = { nav.popBackStack() }) { to -> nav.navigate(to) { popUpTo("pick") { inclusive = true } } } }
             composable("spend/{id}?span={span}&back={back}&account={account}", id + listOf(navArgument("span") { defaultValue = "MONTH" }, navArgument("back") { type = NavType.IntType; defaultValue = 0 }, navArgument("account") { type = NavType.LongType; defaultValue = -1L })) {
                 val a = it.arguments!!
-                SpendScreen(state, nav, a.getLong("id").takeIf { v -> v > 0 }, dev.gourav.hisab.core.Span.valueOf(a.getString("span")!!), a.getInt("back"), a.getLong("account").takeIf { v -> v >= 0 })
+                SpendScreen(vm, state, nav, a.getLong("id").takeIf { v -> v > 0 }, dev.gourav.hisab.core.Span.valueOf(a.getString("span")!!), a.getInt("back"), a.getLong("account").takeIf { v -> v >= 0 })
             }
             composable("review") { Review(vm, state) { nav.popBackStack() } }
             composable("tx/{id}", id) { EditTx(vm, state, it.arguments!!.getLong("id")) { nav.popBackStack() } }
@@ -153,7 +153,7 @@ fun HisabNav(vm: HisabViewModel, state: AppState, incoming: Incoming?, onHandled
             composable("settings/privacy") { PrivacySettings(vm, state, nav) }
             composable("settings/backup") { BackupSettings(vm, nav) }
             composable("accounts") { Accounts(vm, state, nav) }
-            composable("categories") { CategoriesScreen(state, nav) }
+            composable("categories") { CategoriesScreen(vm, state, nav) }
             composable("rules") { Rules(state, nav) }
         }
     }

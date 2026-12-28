@@ -246,10 +246,10 @@ fun <T> Chips(options: List<Pair<T, String>>, value: T, modifier: Modifier = Mod
 
 /** One measure, one hue: how much of the whole this is. */
 @Composable
-fun Meter(fraction: Float, modifier: Modifier = Modifier, over: Boolean = false, height: Dp = 6.dp) {
+fun Meter(fraction: Float, modifier: Modifier = Modifier, over: Boolean = false, height: Dp = 6.dp, color: Color? = null) {
     val c = LocalInk.current
     Box(modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(3.dp)).background(c.line)) {
-        Box(Modifier.fillMaxHeight().fillMaxWidth(fraction.coerceIn(0f, 1f)).clip(RoundedCornerShape(3.dp)).background(if (over) c.alert else c.accent))
+        Box(Modifier.fillMaxHeight().fillMaxWidth(fraction.coerceIn(0f, 1f)).clip(RoundedCornerShape(3.dp)).background(if (over) c.alert else color ?: c.accent))
     }
 }
 

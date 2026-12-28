@@ -9,16 +9,20 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -26,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -42,6 +47,7 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -55,11 +61,11 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
 
-class Part(val name: String, val icon: ImageVector, val amount: Long)
+class Part(val name: String, val icon: ImageVector, val amount: Long, val color: Color)
 
 /**
- * Where the money went, as a ring. One hue throughout: each slice is named by its icon and by the
- * list below, so nothing depends on telling colours apart. Tapping a slice puts its figures in the middle.
+ * Where the money went, as a ring in each category's own colour. Slices also carry their icon and sit
+ * apart from each other, so two similar colours are never the only clue. Tapping one puts its figures in the middle.
  */
 @Composable
 fun Ring(parts: List<Part>, selected: Int?, onSelect: (Int?) -> Unit, modifier: Modifier = Modifier) {
@@ -92,16 +98,15 @@ fun Ring(parts: List<Part>, selected: Int?, onSelect: (Int?) -> Unit, modifier: 
                 val radius = box.width / 2
                 val gap = if (parts.size > 1) (2.5.dp.toPx() / radius * 180 / PI).toFloat() else 0f
                 parts.indices.forEach { i ->
-                    val strength = if (selected == null) (0.92f - i * 0.13f).coerceAtLeast(0.26f) else if (i == selected) 1f else 0.2f
-                    drawArc(c.accent.copy(alpha = strength).compositeOver(c.paper), starts[i] + gap / 2, (sweeps[i] - gap).coerceAtLeast(0.6f), false, Offset(w / 2, w / 2), box, style = Stroke(w))
+                    val color = if (selected == null || i == selected) parts[i].color else parts[i].color.copy(alpha = 0.26f).compositeOver(c.paper)
+                    drawArc(color, starts[i] + gap / 2, (sweeps[i] - gap).coerceAtLeast(0.6f), false, Offset(w / 2, w / 2), box, style = Stroke(w))
                 }
             }
             parts.forEachIndexed { i, p ->
                 if (sweeps[i] >= 22f) {
                     val angle = (starts[i] + sweeps[i] / 2) * PI / 180
                     val r = (side - thick) / 2
-                    val strong = if (selected == null) i < 3 else i == selected
-                    Icon(p.icon, null, Modifier.offset(r * cos(angle).toFloat(), r * sin(angle).toFloat()).size(21.dp), tint = if (strong) c.onAccent else c.ink)
+                    Icon(p.icon, null, Modifier.offset(r * cos(angle).toFloat(), r * sin(angle).toFloat()).size(21.dp), tint = if (selected == null || i == selected) inkOn(p.color) else c.soft)
                 }
             }
             Column(Modifier.widthIn(max = side - thick * 2 - 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -213,7 +218,7 @@ fun InAndOut(data: List<Triple<Period, Long, Long>>, current: Period, label: (Pe
 
 /** One measure over six periods. */
 @Composable
-fun Trend(data: List<Pair<Period, Long>>, current: Period, label: (Period) -> String, onMove: (Int) -> Unit) {
+fun Trend(data: List<Pair<Period, Long>>, current: Period, label: (Period) -> String, color: Color = LocalInk.current.accent, onMove: (Int) -> Unit) {
     val c = LocalInk.current
     val money = LocalMoney.current
     val top = data.maxOf { it.second }.coerceAtLeast(1)
@@ -226,9 +231,63 @@ fun Trend(data: List<Pair<Period, Long>>, current: Period, label: (Period) -> St
             ) {
                 Text(if (v == 0L) "" else money.compact(v), style = MaterialTheme.typography.labelSmall, color = if (on) c.ink else c.soft, maxLines = 1)
                 Spacer(Modifier.height(4.dp))
-                Box(Modifier.fillMaxWidth(0.62f).height((84f * v / top).coerceAtLeast(2f).dp).background(if (on) c.accent else c.accent.copy(alpha = 0.3f), RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp)))
+                Box(Modifier.fillMaxWidth(0.62f).height((84f * v / top).coerceAtLeast(2f).dp).background(if (on) color else color.copy(alpha = 0.34f), RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp)))
                 Spacer(Modifier.height(6.dp))
                 Text(label(p), style = MaterialTheme.typography.labelSmall, color = if (on) c.ink else c.soft, maxLines = 1)
+            }
+        }
+    }
+}
+
+/** One category through every period of a [Stack]. */
+class Layer(val name: String, val color: Color, val amounts: List<Long>)
+
+/** What each period was made of, in the categories' own colours. Tapping a name in the key singles that category out. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun Stack(periods: List<Period>, layers: List<Layer>, current: Period, label: (Period) -> String, onMove: (Int) -> Unit) {
+    val c = LocalInk.current
+    val money = LocalMoney.current
+    var single by remember(layers.map { it.name }) { mutableStateOf<Int?>(null) }
+    val totals = periods.indices.map { i -> layers.sumOf { it.amounts[i] } }
+    val shown = single?.let { layers[it].amounts } ?: totals
+    val top = shown.max().coerceAtLeast(1)
+    Column(Modifier.fillMaxWidth().padding(horizontal = Edge)) {
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.Bottom) {
+            periods.forEachIndexed { i, p ->
+                val on = p.start == current.start
+                Column(
+                    Modifier.weight(1f).clip(RoundedCornerShape(6.dp)).clickable { onMove(periods.lastIndex - i) }
+                        .semantics(mergeDescendants = true) { contentDescription = "${label(p)}, ${money.format(shown[i])}. " + layers.filter { it.amounts[i] > 0 }.joinToString(", ") { "${it.name} ${money.format(it.amounts[i])}" } },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(if (shown[i] == 0L) "" else money.compact(shown[i]), style = MaterialTheme.typography.labelSmall, color = if (on) c.ink else c.soft, maxLines = 1)
+                    Spacer(Modifier.height(4.dp))
+                    Column(Modifier.fillMaxWidth(0.66f).height(150.dp), Arrangement.Bottom) {
+                        val parts = layers.indices.filter { (single == null || it == single) && layers[it].amounts[i] > 0 }
+                        // The first category is the largest and stands on the baseline.
+                        parts.asReversed().forEachIndexed { n, k ->
+                            val h = (144f * layers[k].amounts[i] / top).coerceAtLeast(2f)
+                            Box(Modifier.fillMaxWidth().height(h.dp).background(layers[k].color.copy(alpha = if (on) 1f else 0.62f).compositeOver(c.paper), if (n == 0) RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp) else RoundedCornerShape(0.dp)))
+                            if (k != parts.first()) Spacer(Modifier.height(1.5.dp))
+                        }
+                        if (parts.isEmpty()) Box(Modifier.fillMaxWidth().height(2.dp).background(c.line))
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(label(p), style = MaterialTheme.typography.labelSmall, color = if (on) c.ink else c.soft, maxLines = 1)
+                }
+            }
+        }
+        FlowRow(Modifier.fillMaxWidth().padding(top = 10.dp), Arrangement.spacedBy(6.dp)) {
+            layers.forEachIndexed { k, l ->
+                Row(
+                    Modifier.clip(RoundedCornerShape(8.dp)).background(if (k == single) c.wash else c.paper).selectable(k == single, role = Role.Button) { single = if (k == single) null else k }.heightIn(min = 44.dp).padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.size(11.dp).clip(RoundedCornerShape(3.dp)).background(l.color))
+                    Spacer(Modifier.width(7.dp))
+                    Text(l.name, style = MaterialTheme.typography.labelMedium, color = if (single == null || k == single) c.ink else c.soft)
+                }
             }
         }
     }

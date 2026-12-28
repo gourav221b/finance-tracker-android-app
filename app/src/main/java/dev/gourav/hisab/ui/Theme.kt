@@ -57,14 +57,6 @@ private val palettes = mapOf(
     Palette.KASH to (light(0xFFF4F6F7, 0xFF1F252A, 0xFF5E6871, 0xFFDFE3E7, 0xFF3F4E5C, 0xFFE1E7EB) to dark(0xFF14171A, 0xFF1E2327, 0xFFE8ECEF, 0xFF9DA7B0, 0xFF2E353B, 0xFFC2CED9, 0xFF1B242C, 0xFF303A43)),
 )
 
-/** Muted hues for category and account icons. They support the name beside them and never stand alone. */
-val markColors = listOf(
-    0xFF4F8A6B, 0xFFB8683A, 0xFF3F7CAC, 0xFF9A7D26, 0xFF8A5FA8, 0xFF8C6A54, 0xFFB08A1C, 0xFF5B67B8, 0xFFB8566A, 0xFFA84E92, 0xFF2F8790, 0xFF6B7482,
-).map { Color(it) }
-
-@Composable
-fun markColor(index: Int): Color = markColors[Math.floorMod(index, markColors.size)].let { if (LocalInk.current.dark) lerp(it, Color.White, 0.38f) else it }
-
 val LocalInk = staticCompositionLocalOf { palettes.getValue(Palette.NEEL).first }
 val LocalMoney = staticCompositionLocalOf { MoneyStyle() }
 val LocalCompact = staticCompositionLocalOf { false }

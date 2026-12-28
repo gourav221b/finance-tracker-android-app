@@ -50,6 +50,8 @@ data class Settings(
     val leftOut: String = "",
     /** False until the person has chosen their accounts once. */
     val accountsChosen: Boolean = false,
+    /** Early versions gave several categories the same colour. True once that has been put right. */
+    val colorsSpread: Boolean = false,
     // Sync reminder
     val remindSync: Boolean = true,
     val remindAfter: Int = 3,
@@ -98,7 +100,7 @@ class SettingsStore(private val context: Context) {
             "compact" to s.compact, "homeParts" to s.homeParts.joinToString(",") { it.name }, "symbol" to s.symbol, "lakh" to s.lakh, "paise" to s.paise,
             "hidden" to s.hidden, "monthStart" to s.monthStart, "weekStart" to s.weekStart, "yearStart" to s.yearStart, "defaultAccount" to s.defaultAccount,
             "lastSync" to s.lastSync, "lastSmsSync" to s.lastSmsSync, "reviewFirst" to s.reviewFirst, "autoSyncHours" to s.autoSyncHours,
-            "businessOnly" to s.businessOnly, "addAccounts" to s.makeAccounts, "ignoredSenders" to s.ignoredSenders, "leftOut" to s.leftOut, "accountsChosen" to s.accountsChosen, "remindSync" to s.remindSync,
+            "businessOnly" to s.businessOnly, "addAccounts" to s.makeAccounts, "ignoredSenders" to s.ignoredSenders, "leftOut" to s.leftOut, "accountsChosen" to s.accountsChosen, "colorsSpread" to s.colorsSpread, "remindSync" to s.remindSync,
             "remindAfter" to s.remindAfter, "remindEvery" to s.remindEvery, "remindAt" to s.remindAt, "budgetAlerts" to s.budgetAlerts, "paceAlerts" to s.paceAlerts,
             "largeAmount" to s.largeAmount, "dailyLimit" to s.dailyLimit, "billAlerts" to s.billAlerts, "weeklySummary" to s.weeklySummary, "lock" to s.lock, "secure" to s.secure,
         )
@@ -115,7 +117,7 @@ class SettingsStore(private val context: Context) {
                 (m["homeParts"] as? String)?.split(',')?.mapNotNull { n -> HomePart.entries.find { it.name == n } } ?: d.homeParts,
                 s("symbol", d.symbol), b("lakh", d.lakh), b("paise", d.paise), b("hidden", d.hidden),
                 i("monthStart", 1).coerceIn(1, 28), i("weekStart", 1).coerceIn(1, 7), i("yearStart", 1).coerceIn(1, 12), l("defaultAccount", 0),
-                l("lastSync", 0), l("lastSmsSync", 0), b("reviewFirst", d.reviewFirst), i("autoSyncHours", 0), b("businessOnly", true), b("addAccounts", false), s("ignoredSenders", ""), s("leftOut", ""), b("accountsChosen", false),
+                l("lastSync", 0), l("lastSmsSync", 0), b("reviewFirst", d.reviewFirst), i("autoSyncHours", 0), b("businessOnly", true), b("addAccounts", false), s("ignoredSenders", ""), s("leftOut", ""), b("accountsChosen", false), b("colorsSpread", false),
                 b("remindSync", true), i("remindAfter", d.remindAfter).coerceAtLeast(1), i("remindEvery", d.remindEvery).coerceAtLeast(1), i("remindAt", d.remindAt).coerceIn(0, 1439),
                 b("budgetAlerts", true), b("paceAlerts", true), l("largeAmount", 0), l("dailyLimit", 0), b("billAlerts", true), b("weeklySummary", false), b("lock", false), b("secure", false),
             )

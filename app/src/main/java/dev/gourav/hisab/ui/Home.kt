@@ -238,7 +238,7 @@ fun BudgetLine(b: Budget, state: AppState, today: LocalDate, onClick: () -> Unit
             Text(if (st.left < 0) "${money.format(-st.left)} over" else "${money.format(st.left)} left", style = figures, color = if (st.left < 0) c.alert else c.ink)
         }
         Spacer(Modifier.height(8.dp))
-        Meter(st.percent / 100f, over = st.left < 0)
+        Meter(st.percent / 100f, over = st.left < 0, color = b.categoryIds?.singleOrNull()?.let { state.categoryById[it] }?.let { markColor(it.color) })
         Spacer(Modifier.height(6.dp))
         val span = when (b.span) { Span.WEEK -> "this week"; Span.MONTH -> "this month"; Span.YEAR -> "this year" }
         Text("${money.format(st.spent)} of ${money.format(st.total)} $span" + if (st.carried > 0) ", with ${money.format(st.carried)} carried over" else "", style = MaterialTheme.typography.bodyMedium, color = c.soft)

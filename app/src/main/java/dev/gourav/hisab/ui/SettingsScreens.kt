@@ -8,6 +8,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -45,6 +46,7 @@ import androidx.navigation.NavHostController
 import dev.gourav.hisab.BuildConfig
 import dev.gourav.hisab.core.TxType
 import dev.gourav.hisab.data.AppState
+import dev.gourav.hisab.data.Category
 import dev.gourav.hisab.data.HomePart
 import dev.gourav.hisab.data.Palette
 import dev.gourav.hisab.data.ThemeMode
@@ -233,13 +235,21 @@ fun Accounts(vm: HisabViewModel, state: AppState, nav: NavHostController) = Sett
 }
 
 @Composable
-fun CategoriesScreen(state: AppState, nav: NavHostController) = SettingsPage("Categories", nav) {
+fun CategoriesScreen(vm: HisabViewModel, state: AppState, nav: NavHostController) = SettingsPage("Categories", nav) {
+    var coloring by remember { mutableStateOf<Category?>(null) }
+    var resetting by remember { mutableStateOf(false) }
+    Text("Tap an icon to change its colour. Tap a name for everything else.", Modifier.padding(horizontal = Edge, vertical = 6.dp), style = MaterialTheme.typography.bodyLarge, color = LocalInk.current.soft)
     listOf(TxType.EXPENSE to "Spending", TxType.INCOME to "Income").forEach { (type, title) ->
         Heading(title, action = if (type == TxType.EXPENSE) "New category" else null) { nav.navigate("category/0") }
         state.categories.filter { it.type == type }.forEach { c ->
-            Line(c.name, subtitle = listOfNotNull(if (c.archived) "Hidden" else null, if (!c.counts) "Not counted as spending" else null).joinToString(", "), onClick = { nav.navigate("category/${c.id}") }, leading = { Dot(iconOf(c.icon), markColor(c.color)) })
+            Line(c.name, subtitle = listOfNotNull(if (c.archived) "Hidden" else null, if (!c.counts) "Not counted as spending" else null).joinToString(", "), onClick = { nav.navigate("category/${c.id}") }, leading = {
+                Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClickLabel = "Change colour", role = Role.Button) { coloring = c }.semantics { contentDescription = "Colour of ${c.name}" }, Alignment.Center) { Dot(iconOf(c.icon), markColor(c.color), 42.dp) }
+            })
         }
     }
+    androidx.compose.material3.TextButton({ resetting = true }, Modifier.padding(start = 10.dp, top = 12.dp)) { Text("Use the original colours") }
+    coloring?.let { c -> CategoryColorDialog(state, c, { coloring = null }) { vm.recolor(c, it); coloring = null } }
+    if (resetting) Confirm("Use the original colours?", "Built-in categories go back to the colours they came with. Categories you made keep theirs.", "Use original colours", { resetting = false }) { vm.resetColors() }
 }
 
 @Composable

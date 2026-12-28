@@ -114,6 +114,11 @@ class LedgerTest {
         assertEquals("₹ ••••", MoneyStyle(hidden = true).format(1))
     }
 
+    @Test fun everySpendingCategoryStartsWithItsOwnColour() {
+        val colors = Categories.seeds.filter { it.type == TxType.EXPENSE }.map { it.color }
+        assertEquals(colors.size, colors.toSet().size)
+    }
+
     @Test fun guessesCategories() {
         assertEquals("food", Categories.guess("SWIGGY BANGALORE", TxType.EXPENSE))
         assertEquals("groceries", Categories.guess("Swiggy Instamart", TxType.EXPENSE))

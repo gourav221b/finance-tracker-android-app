@@ -87,6 +87,9 @@ class HisabViewModel(app: Application) : AndroidViewModel(app) {
         say("Transaction deleted", "Undo") { viewModelScope.launch { repo.dao.save(tx) } }
     }
 
+    fun recolor(category: dev.gourav.hisab.data.Category, color: Int) = viewModelScope.launch { repo.dao.save(category.copy(color = color)) }
+    fun resetColors() = viewModelScope.launch { repo.resetColors(); say("Original colours are back") }
+
     fun markPaid(bill: dev.gourav.hisab.data.Bill) = viewModelScope.launch {
         repo.payBill(bill)
         say("${bill.name} recorded as paid")
@@ -227,6 +230,7 @@ class HisabViewModel(app: Application) : AndroidViewModel(app) {
     fun restore(uri: Uri) = work("Restoring") {
         val text = withContext(Dispatchers.IO) { hisab.contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() } } ?: throw ImportException("Hisab couldn't open that file.")
         hisab.backup.restore(text)
+        repo.seed()
         Schedule.apply(hisab, repo.settings(), restart = true)
         say("Backup restored")
     }

@@ -42,6 +42,7 @@ Everything shown in these pictures is made up.
 **Cost analysis**
 - A ring of where the money went, with every category opening to its trend, places and payments
 - The running total against last week, month or year, and money in beside money out
+- What each of the last six weeks, months or years was made of, in your categories' own colours
 - All of it for one account or for all of them
 - What changed, top places, spending by weekday, and where the month is heading
 - Regular costs and subscriptions, found from your payments, with what they add up to in a year
@@ -51,7 +52,8 @@ Everything shown in these pictures is made up.
 - Choose what the home screen shows and in what order
 - Months that start on payday, weeks that start on any day, financial years
 - Any currency sign, lakh or million grouping
-- Your own categories, icons, colours, accounts and sorting rules
+- Your own categories, icons, accounts and sorting rules
+- Any colour for any category, from 24 ready-made ones or mixed yourself, used everywhere that category appears
 - App lock, hidden amounts, backup and restore, CSV export
 
 ## Install
@@ -63,7 +65,7 @@ Android is strict about apps from outside the Play Store that ask to read messag
 **1. Play Protect may block the install.** In India and some other countries, it blocks apps that ask for message access when they're installed from a browser, chat app or file manager. Installing over USB is the dependable way:
 
 ```
-adb install hisab-1.2.0.apk
+adb install hisab-1.3.0.apk
 ```
 
 **2. On Android 15 and newer, the SMS permission may be greyed out.** Open the phone's Settings, then Apps, then Hisab. Tap the three dots, choose **Allow restricted settings**, and then allow SMS under Permissions.

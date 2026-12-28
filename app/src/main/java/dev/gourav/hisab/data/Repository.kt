@@ -88,6 +88,12 @@ class Repository(private val context: Context, val db: HisabDb, val settingsStor
                 dao.save(Account(name = "Cash", kind = AccountKind.CASH, color = 3))
             }
         }
+        if (!settings().colorsSpread) {
+            // Only touch colours that were never changed by hand.
+            val shared = mapOf("education" to 11, "cash" to 3, "invest" to 2, "loans" to 5, "fees" to 11)
+            dao.categoriesNow().filter { it.key != null && shared[it.key] == it.color }.forEach { c -> dao.save(c.copy(color = Categories.seeds.first { it.key == c.key }.color)) }
+            settingsStore.update { it.copy(colorsSpread = true) }
+        }
         if (settings().installedAt == 0L) settingsStore.update { it.copy(installedAt = System.currentTimeMillis()) }
     }
 
@@ -313,6 +319,11 @@ class Repository(private val context: Context, val db: HisabDb, val settingsStor
             if (rest.isEmpty()) dao.delete(b) else dao.save(b.copy(categories = rest.joinToString(",")))
         }
         dao.delete(category)
+    }
+
+    /** Gives every built-in category its original colour back. */
+    suspend fun resetColors() = db.withTransaction {
+        dao.categoriesNow().forEach { c -> Categories.seeds.firstOrNull { it.key == c.key }?.let { dao.save(c.copy(color = it.color)) } }
     }
 
     /** Records a bill as paid and moves it on to its next date. */
