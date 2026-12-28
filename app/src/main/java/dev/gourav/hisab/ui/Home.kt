@@ -2,6 +2,7 @@ package dev.gourav.hisab.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -19,11 +20,13 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -37,6 +40,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
@@ -80,7 +84,10 @@ fun Home(vm: HisabViewModel, state: AppState, nav: NavHostController) {
             }
         }
         item { Headline(status, spent, month, today) { nav.navigate("budget/0") } }
-        s.homeParts.forEach { part ->
+        // With nothing recorded there is only one useful thing to do, so show that instead of empty sections.
+        val empty = state.txs.isEmpty()
+        if (empty) item(key = "start") { StartHere({ nav.navigate("sync") }) { nav.navigate("tx/0") } }
+        s.homeParts.filter { !empty || it == HomePart.BUDGETS || it == HomePart.BILLS || it == HomePart.ACCOUNTS && state.accounts.size > 1 }.forEach { part ->
             when (part) {
                 HomePart.DAYS -> item(key = "days") { DayStrip(inMonth.let { Insights.byDay(it, month) }, month, today, Modifier.padding(top = 22.dp)) }
                 HomePart.BUDGETS -> {
@@ -108,13 +115,26 @@ fun Home(vm: HisabViewModel, state: AppState, nav: NavHostController) {
                 }
                 HomePart.RECENT -> {
                     item(key = "recent") { Heading("Latest", action = if (state.txs.size > 5) "All" else null) { nav.tab("transactions") } }
-                    if (state.txs.isEmpty()) item(key = "none") { Empty("Nothing here yet", "Read your bank messages, import a statement, or add something you just paid for.", "Bring in transactions") { nav.navigate("sync") } }
                     items(state.txs.take(5), key = { "t${it.id}" }) { t -> TxLine(t, state, showDate = true) { nav.navigate("tx/${t.id}") } }
                 }
             }
-            if (part == s.homeParts.first()) item(key = "sync") { SyncStrip(state, today) { nav.navigate("sync") } }
+            if (!empty && part == s.homeParts.first()) item(key = "sync") { SyncStrip(state, today) { nav.navigate("sync") } }
         }
-        if (s.homeParts.isEmpty()) item { SyncStrip(state, today) { nav.navigate("sync") } }
+        if (!empty && s.homeParts.isEmpty()) item { SyncStrip(state, today) { nav.navigate("sync") } }
+    }
+}
+
+@Composable
+private fun StartHere(onSync: () -> Unit, onAdd: () -> Unit) {
+    val c = LocalInk.current
+    val shape = RoundedCornerShape(16.dp)
+    Column(Modifier.fillMaxWidth().padding(horizontal = Edge, vertical = 24.dp).clip(shape).background(c.raised).border(1.dp, c.line, shape).padding(20.dp)) {
+        Text("Bring in your payments", style = MaterialTheme.typography.titleLarge)
+        Spacer(Modifier.height(6.dp))
+        Text("Hisab fills this page from your bank messages or a statement. You check everything before it's saved.", style = MaterialTheme.typography.bodyLarge, color = c.soft)
+        Spacer(Modifier.height(18.dp))
+        Button(onSync, Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(12.dp)) { Text("Choose how") }
+        TextButton(onAdd, Modifier.fillMaxWidth().padding(top = 4.dp).height(48.dp)) { Text("Add one yourself") }
     }
 }
 

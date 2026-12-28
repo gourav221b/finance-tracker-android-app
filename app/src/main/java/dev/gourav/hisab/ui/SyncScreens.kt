@@ -3,7 +3,6 @@ package dev.gourav.hisab.ui
 import android.Manifest
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -18,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
@@ -26,7 +24,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ContentPaste
-import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Sms
 import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material3.AlertDialog
@@ -64,11 +61,11 @@ import java.time.temporal.ChronoUnit
 
 private val statementTypes = arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-excel", "application/pdf", "text/*", "application/csv", "application/octet-stream")
 
-private class Reader(val messages: (Long?) -> Unit, val file: () -> Unit)
+class Reader(val messages: (Long?) -> Unit, val file: () -> Unit)
 
 /** The permission, the file picker, and what to do when Android says no. */
 @Composable
-private fun rememberReader(vm: HisabViewModel, onReview: () -> Unit): Reader {
+fun rememberReader(vm: HisabViewModel, onReview: () -> Unit): Reader {
     val context = LocalContext.current
     var since by rememberSaveable { mutableStateOf<Long?>(null) }
     var blocked by rememberSaveable { mutableStateOf(false) }
@@ -136,32 +133,6 @@ fun Sync(vm: HisabViewModel, state: AppState, nav: NavHostController, onReview: 
             title = { Text("Paste a bank message", style = MaterialTheme.typography.titleLarge) },
             text = { OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth().height(180.dp), placeholder = { Text("Leave an empty line between messages to add several") }) },
         )
-    }
-}
-
-@Composable
-fun Welcome(vm: HisabViewModel, state: AppState, onReview: () -> Unit, done: () -> Unit) {
-    val c = LocalInk.current
-    val notify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-    fun finish() {
-        vm.settings { it.copy(onboarded = true) }
-        done()
-        if (Build.VERSION.SDK_INT >= 33) notify.launch(Manifest.permission.POST_NOTIFICATIONS)
-    }
-    val reader = rememberReader(vm) { vm.settings { it.copy(onboarded = true) }; done(); onReview() }
-    Column(Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
-        Column(Modifier.padding(horizontal = Edge).padding(top = 56.dp, bottom = 20.dp)) {
-            Text("Know what's left to spend.", style = MaterialTheme.typography.displayMedium)
-            Spacer(Modifier.height(12.dp))
-            Text("Hisab turns your bank messages and statements into a clear record of your money. It has no internet access, so everything stays on this phone.", style = MaterialTheme.typography.bodyLarge, color = c.soft)
-        }
-        Heading("How do you want to start?")
-        Line("Read my bank messages", subtitle = "Finds payments from the last 3 months. You check them before anything is saved.", tight = false, onClick = { reader.messages(null) }, leading = { Dot(Icons.Outlined.Sms, c.accent, 44.dp) })
-        Line("Import a statement", subtitle = "Excel, CSV or PDF from your bank, or your own spreadsheet", tight = false, onClick = { reader.file() }, leading = { Dot(Icons.Outlined.UploadFile, c.accent, 44.dp) })
-        Line("Start empty", subtitle = "Add things yourself. You can sync any time.", tight = false, onClick = { finish() }, leading = { Dot(Icons.Outlined.EditNote, c.accent, 44.dp) })
-        Heading("Set it up your way")
-        ChoiceLine("My month starts on", state.settings.monthStart, (1..28).map { it to if (it == 1) "The 1st" else "The ${ordinal(it)}" }, "Pick your payday to budget from salary to salary") { v -> vm.settings { it.copy(monthStart = v) } }
-        CurrencyLine(vm, state)
     }
 }
 

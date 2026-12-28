@@ -8,9 +8,14 @@ Everything stays on the phone. The app doesn't have Android's internet permissio
 
 ![The same app in the dark tea green theme](docs/screens-dark.webp)
 
+![Setting up in three short steps](docs/screens-setup.webp)
+
 Everything shown in these pictures is made up.
 
 ## What it does
+
+**Getting started**
+- A short guided setup: bring in your payments, set a monthly limit, turn on reminders. Any step can be skipped
 
 **Tracking**
 - Add spending, income and transfers by hand, with accounts, categories and notes
@@ -51,7 +56,7 @@ Android is strict about apps from outside the Play Store that ask to read messag
 **1. Play Protect may block the install.** In India and some other countries, it blocks apps that ask for message access when they're installed from a browser, chat app or file manager. Installing over USB is the dependable way:
 
 ```
-adb install hisab-1.0.0.apk
+adb install hisab-1.1.0.apk
 ```
 
 **2. On Android 15 and newer, the SMS permission may be greyed out.** Open the phone's Settings, then Apps, then Hisab. Tap the three dots, choose **Allow restricted settings**, and then allow SMS under Permissions.

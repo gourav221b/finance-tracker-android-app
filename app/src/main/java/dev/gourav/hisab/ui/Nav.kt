@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -102,7 +103,8 @@ fun HisabNav(vm: HisabViewModel, state: AppState, incoming: Incoming?, onHandled
 
     Scaffold(
         containerColor = LocalInk.current.paper,
-        snackbarHost = { SnackbarHost(snack) },
+        // During setup, sit above the two buttons instead of covering them.
+        snackbarHost = { SnackbarHost(snack, if (route == "welcome") Modifier.navigationBarsPadding().padding(bottom = 124.dp) else Modifier) },
         floatingActionButton = {
             if (route == "home" || route == "transactions") FloatingActionButton({ nav.navigate("tx/0") }, containerColor = LocalInk.current.accent, contentColor = LocalInk.current.onAccent) { Icon(Icons.Outlined.Add, "Add a transaction") }
         },
@@ -121,7 +123,7 @@ fun HisabNav(vm: HisabViewModel, state: AppState, incoming: Incoming?, onHandled
             enterTransition = { fadeIn(tween(160)) }, exitTransition = { fadeOut(tween(120)) }, popEnterTransition = { fadeIn(tween(160)) }, popExitTransition = { fadeOut(tween(120)) },
         ) {
             val id = listOf(navArgument("id") { type = NavType.LongType })
-            composable("welcome") { Welcome(vm, state, review) { nav.navigate("home") { popUpTo("welcome") { inclusive = true } } } }
+            composable("welcome") { Onboarding(vm, state, review) { nav.navigate("home") { popUpTo("welcome") { inclusive = true } } } }
             composable("home") { Home(vm, state, nav) }
             composable("transactions") { Transactions(state, nav, null, null) }
             composable("list?category={category}&account={account}", listOf(navArgument("category") { type = NavType.LongType; defaultValue = -1L }, navArgument("account") { type = NavType.LongType; defaultValue = -1L })) {

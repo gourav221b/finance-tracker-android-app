@@ -167,7 +167,8 @@ class HisabViewModel(app: Application) : AndroidViewModel(app) {
         val added = repo.commit(s.items, s.label, s.source, s.account)
         session.value = null
         val log = repo.dao.logsNow().maxByOrNull { it.id }
-        say(if (added.isEmpty()) "Nothing added" else "${count(added.size, "transaction")} added", if (added.isEmpty() || log == null) null else "Undo") { log?.let(::undo) }
+        // Setup shows the result on its next step.
+        if (added.isEmpty() || repo.settings().onboarded) say(if (added.isEmpty()) "Nothing added" else "${count(added.size, "transaction")} added", if (added.isEmpty() || log == null) null else "Undo") { log?.let(::undo) }
         hisab.alerts.afterChange(added)
     }
 
