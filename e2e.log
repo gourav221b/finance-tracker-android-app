@@ -1,0 +1,122 @@
+seed  
+messages on phone: 123 real payments: 109
+Serving...
+Performing Incremental Install
+Success
+Install command complete in 195 ms
+
+ok   old: review
+ok   old: step 2
+ok   old: home
+OLD ACCOUNTS ['HDFC Bank 1234', 'Ends in 1234', '₹9,586', 'SBI Card 5678', 'Ends in 5678', '−₹1,947', 'ICICI Bank 123', 'Ends in 123', '−₹416', 'HDFC Bank 4321', 'Ends in 4321', '−₹1,092', 'HDFC Bank 9988', 'Ends in 9988', '−₹450', 'SBI 7711', 'Ends in 7711', '−₹500', 'Account 3344', 'Ends in 3344', '₹12,000', 'HDFC Bank 4455', 'Ends in 4455', '₹5,000', 'SBI 7788', 'Ends in 7788', '₹6,000']
+Performing Streamed Install
+Success
+
+ok   upgrade keeps the limit
+ok   offers to clean up
+ok   account choice
+PICK ['Your messages mention these. Hisab tracks the ones you leave on and ignores the rest. You can change this later in Accounts.', 'HDFC Bank 1234', '96 payments, latest 28 Dec', '“Sent Rs.26.00 From HDFC Bank A/C *1234 To CHAI STALL On 01/01/26 Ref 600000000001 Not You? Call 18002586161/SMS BLOCK UPI to 7308080808”', 'Same money as another account?', 'SBI Card 5678', '3 payments, latest 25 Dec. Credit card', '“Rs.649.00 spent on your SBI Credit Card ending 5678 at NETFLIX on 01/12/25. Trxn. not done by you? Report”', 'Same money as another account?', 'HDFC Bank 4321', '3 payments, latest 24 Dec. Debit card', '“Spent Rs.354 On HDFC Bank Debit Card 4321 At DMART On 2025-12-12:10:11:12.”', 'Same money as HDFC Bank 1234. Change', 'ICICI Bank 123', '2 payments, latest 24 Dec', '“ICICI Bank Acct XX123 debited for Rs 203.00 on 12-Dec-25; ZOMATO credited. UPI:700000000003.”', 'Same money as another account?', 'SBI 7788', 'Back', 'Which accounts are yours?', 'Track 4 accounts']
+ok   card linked to its account
+ok   warns about removal
+ok   three accounts
+ok   backing out changes nothing
+ok   still there
+ok   again
+ok   new review
+ok   explains what is left out
+ok   says why
+BUTTON Add 102 transactions
+ok   home after cleaning
+NEW ACCOUNTS ['Cash', '−₹99', 'HDFC Bank 1234', 'Ends in 1234 and 4321', '₹8,494', 'SBI Card 5678', 'Ends in 5678', '−₹1,947', 'SBI 7788', 'Ends in 7788', '₹6,000', 'Add an account', 'Not tracked', 'Messages about these are ignored.', 'ICICI Bank 123', 'Track', 'Back', 'Accounts']
+ok   combined digits
+ok   ignored is listed
+ok   kept what I typed
+ok   days maths
+ok   list
+ok   ring
+ok   slice shows its share
+ok   category page
+ok   its payments
+ok   back to insights
+ok   running total
+ok   compares
+ok   by category chart
+ok   in and out
+ok   netflix found
+ok   account filter
+ok   colour choices
+ok   warns about the same colour
+ok   shows my colour
+/home/runner/work/finance-tracker-android-app/finance-tracker-android-app/ci/e2e.py:134: DeprecationWarning: Image.Image.getdata is deprecated and will be removed in Pillow 14 (2027-10-15). Use get_flattened_data instead.
+  im=Image.open(f"{OUT}/{name}.png").convert("RGB").resize((540,1200),0); return sum(1 for p in im.getdata() if all(abs(a-b)<=tol for a,b in zip(p,rgb)))
+ok   list uses it 197
+/home/runner/work/finance-tracker-android-app/finance-tracker-android-app/ci/e2e.py:134: DeprecationWarning: Image.Image.getdata is deprecated and will be removed in Pillow 14 (2027-10-15). Use get_flattened_data instead.
+  im=Image.open(f"{OUT}/{name}.png").convert("RGB").resize((540,1200),0); return sum(1 for p in im.getdata() if all(abs(a-b)<=tol for a,b in zip(p,rgb)))
+ok   ring uses it 5149
+ok   change it from its page
+/home/runner/work/finance-tracker-android-app/finance-tracker-android-app/ci/e2e.py:134: DeprecationWarning: Image.Image.getdata is deprecated and will be removed in Pillow 14 (2027-10-15). Use get_flattened_data instead.
+  im=Image.open(f"{OUT}/{name}.png").convert("RGB").resize((540,1200),0); return sum(1 for p in im.getdata() if all(abs(a-b)<=tol for a,b in zip(p,rgb)))
+ok   category page uses it 8810
+/home/runner/work/finance-tracker-android-app/finance-tracker-android-app/ci/e2e.py:134: DeprecationWarning: Image.Image.getdata is deprecated and will be removed in Pillow 14 (2027-10-15). Use get_flattened_data instead.
+  im=Image.open(f"{OUT}/{name}.png").convert("RGB").resize((540,1200),0); return sum(1 for p in im.getdata() if all(abs(a-b)<=tol for a,b in zip(p,rgb)))
+ok   pale colour is darkened enough to see 
+/home/runner/work/finance-tracker-android-app/finance-tracker-android-app/ci/e2e.py:134: DeprecationWarning: Image.Image.getdata is deprecated and will be removed in Pillow 14 (2027-10-15). Use get_flattened_data instead.
+  im=Image.open(f"{OUT}/{name}.png").convert("RGB").resize((540,1200),0); return sum(1 for p in im.getdata() if all(abs(a-b)<=tol for a,b in zip(p,rgb)))
+ok   stack uses it 828
+ok   nothing twice
+ok   added by hand
+ok   xls: two new, one already here
+ok   pdf asks for password
+ok   wrong password said so
+ok   pdf read
+ok   pdf names
+ok   settings: Look
+ok   settings: Home screen
+ok   settings: Money and dates
+ok   settings: Accounts
+ok   settings: Categories
+ok   settings: Rules
+ok   settings: Syncing and reminders
+ok   settings: Alerts
+ok   settings: Privacy
+ok   settings: Backup and export
+ok   offers to remember
+ok   csv saved
+ok   backup saved
+csv: hisab-2026-12-28.csv
+hisab-backup-2026-12-28.json
+locked.pdf
+statement.xls
+Date,Description,Category,Account,Type,Amount,Reference,Note
+2026-12-28,"Arsalan","Eating out","Cash",Expense,250.00,"",""
+2026-12-28,"Handmade","","Cash",Expense,99.00,"",""
+2026-12-28,"Chai Stall","Eating out","HDFC Bank 1234",Expense,26.00,"600000000001",""
+109 /sdcard/Download/hisab-2026-12-28.csv
+
+ok   restored
+ok   restore brings it back
+ok   budget survives restore
+seed  
+Fri Jan  1 10:53:53 UTC 2027
+
+  JOB androidx.work.systemjobscheduler:u0a148/1: 53e6887 @androidx.work.systemjobscheduler@in.devgg.hisab/androidx.work.impl.background.systemjob.SystemJobService
+
+jobs ['1'] ['androidx.work.systemjobscheduler']
+ Running job [FORCED]
+ Running job [FORCED]
+
+notifications: ['Not synced for 4 days', '1 new transaction is waiting in your messages.', 'Hisab', 'Sync reminders', 'Serial console enabled', 'Performance is impacted. To disable, check bootloader.', 'AT Translated Set 2 keyboard configured', 'Keyboard layout set to English (US). Tap to change.']
+ok   sync reminder
+ok   counts waiting messages
+seed  
+ok   background sync adds it
+ok   asks about a new account
+ok   new account can be chosen
+ok   setup: accounts
+ok   setup: review
+ok   setup: carries on
+ok   everything skipped still reaches home
+ok   setup shows only once
+ok   empty home leads to sync
+PERMISSIONS ['android.permission.READ_SMS', 'android.permission.POST_NOTIFICATIONS', 'android.permission.FOREGROUND_SERVICE', 'android.permission.RECEIVE_BOOT_COMPLETED', 'android.permission.ACCESS_NETWORK_STATE', 'android.permission.USE_FINGERPRINT', 'android.permission.USE_BIOMETRIC', 'android.permission.WAKE_LOCK', 'android.permission.FOREGROUND_SERVICE: granted=true', 'android.permission.RECEIVE_BOOT_COMPLETED: granted=true', 'android.permission.ACCESS_NETWORK_STATE: granted=true', 'android.permission.USE_FINGERPRINT: granted=true', 'android.permission.USE_BIOMETRIC: granted=true', 'android.permission.WAKE_LOCK: granted=true']
+FAILS []
