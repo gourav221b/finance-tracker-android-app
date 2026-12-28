@@ -23,7 +23,7 @@ object SmsParser {
         "\\bdeclined\\b", "\\bfailed\\b", "\\bunsuccessful\\b", "could not be (?:processed|completed)", "not (?:been )?processed",
         "\\bis due\\b", "\\bdue (?:on|date|by)\\b", "total due", "min(?:imum)?\\.? (?:amt|amount)", "statement (?:is|for|has)", "e-?statement",
         "pre-?approved", "\\bapply (?:now|for)\\b", "\\beligible\\b", "\\bget (?:up ?to|flat|rs|₹)", "\\bwin\\b", "\\bcashback (?:up ?to|offer)", "\\boffer\\b", "\\blimit (?:increase|enhance)",
-        "mandate (?:is |has been )?(?:successfully )?(?:created|registered|set)", "insufficient", "low balance", "\\brecharge now\\b",
+        "mandate (?:is |has been )?(?:successfully )?(?:created|registered|set)", "insufficient", "low balance", "\\brecharge now\\b", "reward points?", "\\bkyc\\b",
     ).map { Regex("(?i)$it") }
 
     private val ACCOUNT = Regex("(?i)(?:a/c|\\bac\\b|\\bacct?\\b|\\baccount\\b|\\bcard\\b|\\bwallet\\b)\\s*(?:no\\.?|number|ending(?:\\s+(?:with|in))?|bearing)?\\s*[:.\\-]?\\s*(?:no\\.?\\s*)?[xX*.•]*\\s?-?([0-9]{3,18})\\b")
@@ -31,7 +31,43 @@ object SmsParser {
     private val REF = Regex("(?i)(?:\\bref(?:erence)?\\b|\\brefno\\b|\\brrn\\b|\\butr\\b|\\bupi\\b|\\bimps\\b|\\bneft\\b|\\btxn\\b|\\btransaction\\b)\\s*(?:ref(?:erence)?)?\\s*(?:no|number|id|#)?[\\s.:#/\\-]*(?:p2[ma]/)?([a-z]{0,6}[0-9]{8,22})\\b")
     private val BALANCE = Regex("(?i)(avl\\.?|avbl\\.?|avail(?:able)?\\.?|new|clr|clear|total|updated|a/c|current)?\\s*\\b(bal(?:ance)?|lmt|limit|avlbal)\\b[^0-9]{0,24}?(?:rs\\.?|inr|₹)?\\s*:?\\s*([0-9][0-9,]*(?:\\.[0-9]{1,2})?)")
 
-    private const val STOP = "(?=\\s+(?:on|ref|refno|upi|via|dated|dt|thru|using|avl|avbl|available|bal|if|not|info|from|by|towards|is|has|at|for|successfully|your|txn|at)\\b|\\s*[.;,]\\s|\\s*\\(|\\s*-\\s*[A-Z]{3}|[.;(]?\\s*$|\\s+[0-9]{1,2}[-/ ])"
+    // Numbers that name something other than an account the person spends from.
+    private const val DEPOSIT = "(?:\\bf\\.?d\\.?r?\\b|\\br\\.?d\\.?\\b|\\bt\\.?d\\.?\\b|\\b(?:fixed|term|recurring|multi ?option) deposits?\\b|\\bdeposit (?:a/c|account|no|number)\\b|\\bmod\\b(?= (?:a/c|account|bal)))"
+    private val DEPOSITS = Regex("(?i)$DEPOSIT")
+    private val NOT_OWN = Regex("(?i)(?:$DEPOSIT|\\bloan\\b|\\bbeneficiary\\b|\\bpayee\\b|\\bpolicy\\b|\\bfolio\\b|\\bppf\\b|\\bnps\\b|\\bpran\\b|\\buan\\b|\\bdemat\\b|\\bconsumer\\b)[\\s:.#-]*(?:with |of )?(?:a/c|ac|acct?|account|card)?\\s*(?:no\\.?|number)?[\\s:.#-]*$")
+
+    /** The account that belongs to the person, or null with [Boolean] true when the message only names something else. */
+    private fun ownAccount(text: String): Pair<String?, Boolean> {
+        var other = false
+        for (pattern in listOf(ACCOUNT, MASKED)) for (m in pattern.findAll(text)) {
+            val number = m.groups[1]!!
+            // Look at the words just before the digits, including "FD A/c" where the match starts at "A/c".
+            val lead = text.substring(maxOf(0, m.range.first - 34), number.range.first).trimEnd().trimEnd('X', 'x', '*', '.', '•', '-').trimEnd()
+            if (NOT_OWN.containsMatchIn(lead)) other = true else return number.value.takeLast(4) to false
+        }
+        return null to other
+    }
+
+    /** Says why a message isn't about everyday money, or null when it is. */
+    private fun asideReason(text: String, sender: String, own: String?, onlyOther: Boolean, cardBill: Boolean): String? {
+        fun has(p: String) = Regex("(?i)$p").containsMatchIn(text)
+        return when {
+            has("\\btds\\b|tax deducted at source") && !has("\\bsalary\\b") -> "Tax taken from a deposit or income"
+            has("(?:credited|transferred|deposited|sent) (?:to|in|into) (?:the |your )?(?:beneficiary|payee|receiver)") -> "Confirms a transfer you already made"
+            has("(?:rs\\.?|inr|₹)[^.]{0,12}[\\d,.]+ (?:is |has been |was )?(?:blocked|held|marked)\\b|\\basba\\b|\\blien marked\\b") -> "Money on hold, not spent"
+            has("passbook balance|\\bepfo?\\b|\\buan\\b|\\bpran\\b") -> "A retirement fund update"
+            DEPOSITS.containsMatchIn(text) && own == null -> "Inside a deposit, not your everyday account"
+            has("\\bfolio\\b|\\bnav\\b|\\bunits?\\b.{0,12}\\d|\\bdemat\\b|securities balance|fund balance") && own == null -> "An investment update"
+            has("\\bloan\\b") && own == null -> "Inside a loan account"
+            !cardBill && own == null && has("(?:received|receipt of) (?:your |a |the )?payment|payment of .{0,30}(?:is |has been |was )?received|thank you for (?:your |the )?payment|premium .{0,40}received") -> "A company confirming your payment"
+            has("\\brefund\\b.{0,60}\\b(?:order|initiated|processed)\\b") && bankName(sender) == null && sender.isNotEmpty() -> "A shop's refund notice. Your bank tells you when it arrives"
+            onlyOther -> "About an account you don't spend from"
+            sender.isNotEmpty() && own == null && bankName(sender) == null && bankInText(text) == null -> "Not from a bank"
+            else -> null
+        }
+    }
+
+    private const val STOP = "(?=\\s+(?:on|ref|refno|upi|via|dated|dt|thru|using|avl|avbl|available|bal|if|not|info|from|by|towards|is|has|at|for|successfully|your|txn|in your|in a/c)\\b|\\s*[.;,]\\s|\\s*\\(|\\s*-\\s*[A-Z]{3}|[.;(]?\\s*$|\\s+[0-9]{1,2}[-/ ])"
     private val NAME = "([A-Za-z0-9][A-Za-z0-9 &'@._*/\\-]{1,48}?)"
     private val DEBIT_TO = listOf(
         Regex("(?i)\\btrf to\\s+$NAME$STOP"),
@@ -89,13 +125,19 @@ object SmsParser {
             ?: return null
         if (amount <= 0) return null
 
-        val account = (ACCOUNT.find(work)?.groupValues?.get(1) ?: MASKED.find(work)?.groupValues?.get(1))?.takeLast(4)
+        val (account, onlyOther) = ownAccount(work)
         val ref = REF.find(work)?.groupValues?.get(1)?.uppercase()
         val bank = bankName(sender) ?: bankInText(flat)
 
         val atm = Regex("(?i)\\batm\\b|\\bcash withdraw").containsMatchIn(work) && isDebit
-        val type = if (cardBill) TxType.TRANSFER else if (isDebit) TxType.EXPENSE else TxType.INCOME
+        val aside = asideReason(flat, sender, account, onlyOther, cardBill)
+        // Moving money into or out of a deposit is neither spending nor income. Its interest is income.
+        val deposit = aside == null && DEPOSITS.containsMatchIn(work) && !Regex("(?i)\\binterest\\b").containsMatchIn(work)
+        val type = if (cardBill || deposit) TxType.TRANSFER else if (isDebit) TxType.EXPENSE else TxType.INCOME
         val merchant = when {
+            deposit -> if (isDebit) "Into a deposit" else "From a deposit"
+            aside != null && Regex("(?i)\\btds\\b").containsMatchIn(work) -> "TDS"
+            !isDebit && Regex("(?i)\\binterest\\b").containsMatchIn(work) -> "Interest"
             cardBill -> "Card bill payment"
             atm -> "ATM withdrawal"
             else -> findMerchant(work, isDebit) ?: if (isDebit) "Payment" else "Money received"
@@ -104,6 +146,7 @@ object SmsParser {
             type = type, amount = amount, date = receivedAt, merchant = merchant, accountHint = account, bank = bank,
             ref = ref, balance = balance, source = Source.SMS,
             fingerprint = "sms:" + hash("${senderCore(sender)}|$receivedAt|$flat"), raw = body.trim(),
+            aside = aside, inward = type == TxType.TRANSFER && !isDebit,
         )
     }
 

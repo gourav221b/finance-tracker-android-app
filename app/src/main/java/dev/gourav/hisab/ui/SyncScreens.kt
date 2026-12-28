@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ContentPaste
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Sms
 import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material3.AlertDialog
@@ -48,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import dev.gourav.hisab.core.Match
+import dev.gourav.hisab.core.Matcher
 import dev.gourav.hisab.core.Source
 import dev.gourav.hisab.core.TxType
 import dev.gourav.hisab.core.toDay
@@ -65,12 +67,12 @@ class Reader(val messages: (Long?) -> Unit, val file: () -> Unit)
 
 /** The permission, the file picker, and what to do when Android says no. */
 @Composable
-fun rememberReader(vm: HisabViewModel, onReview: () -> Unit): Reader {
+fun rememberReader(vm: HisabViewModel, go: (String) -> Unit): Reader {
     val context = LocalContext.current
     var since by rememberSaveable { mutableStateOf<Long?>(null) }
     var blocked by rememberSaveable { mutableStateOf(false) }
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) vm.readMessages(since, onReview) else blocked = true }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { vm.openFile(it, onReview = onReview) } }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) vm.readMessages(since, go = go) else blocked = true }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { vm.openFile(it, go = go) } }
     if (blocked) AlertDialog(
         onDismissRequest = { blocked = false }, title = { Text("Hisab can't read messages yet", style = MaterialTheme.typography.titleLarge) },
         text = {
@@ -84,18 +86,19 @@ fun rememberReader(vm: HisabViewModel, onReview: () -> Unit): Reader {
         dismissButton = { TextButton({ blocked = false }) { Text("Not now") } },
     )
     return remember(vm) {
-        Reader({ from -> since = from; if (SmsInbox.allowed(context)) vm.readMessages(from, onReview) else permission.launch(Manifest.permission.READ_SMS) }, { picker.launch(statementTypes) })
+        Reader({ from -> since = from; if (SmsInbox.allowed(context)) vm.readMessages(from, go = go) else permission.launch(Manifest.permission.READ_SMS) }, { picker.launch(statementTypes) })
     }
 }
 
 @Composable
-fun Sync(vm: HisabViewModel, state: AppState, nav: NavHostController, onReview: () -> Unit) {
+fun Sync(vm: HisabViewModel, state: AppState, nav: NavHostController, go: (String) -> Unit) {
     val s = state.settings
     val c = LocalInk.current
     val today = LocalDate.now()
-    val reader = rememberReader(vm, onReview)
+    val reader = rememberReader(vm, go)
     var pasting by rememberSaveable { mutableStateOf(false) }
     var ranging by remember { mutableStateOf(false) }
+    var again by remember { mutableStateOf(false) }
     val ranges = listOf(7 to "The last week", 30 to "The last month", 90 to "The last 3 months", 180 to "The last 6 months", 365 to "The last year", 36_500 to "Everything")
 
     Page("Sync", { nav.popBackStack(); Unit }, actions = { TextButton({ nav.navigate("settings/sync") }) { Text("Settings") } }) { pad ->
@@ -112,6 +115,7 @@ fun Sync(vm: HisabViewModel, state: AppState, nav: NavHostController, onReview: 
             }
             item {
                 Line("Choose how far back", subtitle = "Reads older messages. Nothing is added twice.", onClick = { ranging = true }, leading = { Dot(Icons.Outlined.Sms, c.accent) })
+                if (state.txs.any { it.source == Source.SMS }) Line("Read everything again", subtitle = "Choose your accounts afresh, and clear out anything that doesn't belong", onClick = { again = true }, leading = { Dot(Icons.Outlined.Refresh, c.accent) })
                 Line("Import a statement", subtitle = "Excel, CSV or PDF, including locked PDFs", onClick = reader.file, leading = { Dot(Icons.Outlined.UploadFile, c.accent) })
                 Line("Paste a bank message", subtitle = "Works without message permission", onClick = { pasting = true }, leading = { Dot(Icons.Outlined.ContentPaste, c.accent) })
             }
@@ -125,11 +129,16 @@ fun Sync(vm: HisabViewModel, state: AppState, nav: NavHostController, onReview: 
             }
         }
     }
+    if (again) AlertDialog(
+        { again = false }, { TextButton({ again = false; vm.readAgain(go) }) { Text("Read again") } }, dismissButton = { TextButton({ again = false }) { Text("Cancel") } },
+        title = { Text("Read everything again?", style = MaterialTheme.typography.titleLarge) },
+        text = { Text("You choose which accounts to track, then check the new list. It replaces the payments that came from messages. Anything you added yourself or imported from a file stays, and so do the categories you taught Hisab.\n\nNothing changes until you accept the new list.") },
+    )
     if (ranging) ChoiceDialog<Int>("How far back?", null, ranges, { ranging = false }) { ranging = false; reader.messages(System.currentTimeMillis() - it * SmsInbox.DAY) }
     if (pasting) {
         var text by rememberSaveable { mutableStateOf("") }
         AlertDialog(
-            { pasting = false }, { TextButton({ pasting = false; vm.readPasted(text, onReview) }, enabled = text.isNotBlank()) { Text("Read it") } }, dismissButton = { TextButton({ pasting = false }) { Text("Cancel") } },
+            { pasting = false }, { TextButton({ pasting = false; vm.readPasted(text, go) }, enabled = text.isNotBlank()) { Text("Read it") } }, dismissButton = { TextButton({ pasting = false }) { Text("Cancel") } },
             title = { Text("Paste a bank message", style = MaterialTheme.typography.titleLarge) },
             text = { OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth().height(180.dp), placeholder = { Text("Leave an empty line between messages to add several") }) },
         )
@@ -152,7 +161,9 @@ fun Review(vm: HisabViewModel, state: AppState, done: () -> Unit) {
     var fixing by rememberSaveable { mutableStateOf(false) }
     var showOld by rememberSaveable { mutableStateOf(false) }
     val chosen = s.items.count { it.include }
-    val fresh = s.items.withIndex().filter { it.value.verdict.match == Match.NEW }
+    val fresh = s.items.withIndex().filter { it.value.verdict.match == Match.NEW && it.value.why == null }
+    val aside = s.items.withIndex().filter { it.value.verdict.match == Match.NEW && it.value.why != null }
+    var showAside by rememberSaveable { mutableStateOf(false) }
     val maybe = s.items.withIndex().filter { it.value.verdict.match == Match.LIKELY_SAME }
     val saved = s.items.count { it.verdict.match == Match.SAVED }
 
@@ -169,7 +180,7 @@ fun Review(vm: HisabViewModel, state: AppState, done: () -> Unit) {
                     Text(s.label, style = MaterialTheme.typography.titleMedium)
                     val out = s.items.filter { it.include && it.candidate.type == TxType.EXPENSE }.sumOf { it.candidate.amount }
                     val inn = s.items.filter { it.include && it.candidate.type == TxType.INCOME }.sumOf { it.candidate.amount }
-                    Text(listOfNotNull("${fresh.size} new", if (maybe.isNotEmpty()) "${maybe.size} probably here already" else null, if (saved > 0) "$saved saved before" else null, if (s.skippedRows > 0) "${count(s.skippedRows, "row")} without a payment" else null).joinToString(", ") + ".", style = MaterialTheme.typography.bodyLarge, color = c.soft)
+                    Text(listOfNotNull("${fresh.size} new", if (maybe.isNotEmpty()) "${maybe.size} probably here already" else null, if (aside.isNotEmpty()) "${aside.size} left out" else null, if (saved > 0) "$saved saved before" else null, if (s.skippedRows > 0) "${count(s.skippedRows, "row")} without a payment" else null).joinToString(", ") + ".", style = MaterialTheme.typography.bodyLarge, color = c.soft)
                     if (chosen > 0) Text("${money.format(out)} spent and ${money.format(inn)} received.", style = MaterialTheme.typography.bodyLarge, color = c.soft)
                 }
             }
@@ -184,6 +195,11 @@ fun Review(vm: HisabViewModel, state: AppState, done: () -> Unit) {
                 Heading("New", action = if (all) "Untick all" else "Tick all") { vm.changeAll(!all) }
             }
             itemsIndexed(fresh, key = { _, x -> "n${x.index}" }) { _, x -> ReviewLine(x.value, state, today, { vm.change(x.index, x.value.copy(include = it)) }) { picking = x.index } }
+            if (aside.isNotEmpty()) item {
+                Heading("Left out", action = if (showAside) "Hide" else "Show") { showAside = !showAside }
+                Text("Messages that mention money but probably aren't your spending, such as tax on a deposit. Tick any you want to keep.", Modifier.padding(horizontal = Edge), style = MaterialTheme.typography.bodyMedium, color = c.soft)
+            }
+            if (showAside) itemsIndexed(aside, key = { _, x -> "a${x.index}" }) { _, x -> ReviewLine(x.value, state, today, { vm.change(x.index, x.value.copy(include = it)) }) { picking = x.index } }
             if (maybe.isNotEmpty()) item {
                 Heading("Probably here already", action = if (showOld) "Hide" else "Show") { showOld = !showOld }
                 Text("Same amount and nearly the same date as something saved from another source. Tick any that really are separate.", Modifier.padding(horizontal = Edge), style = MaterialTheme.typography.bodyMedium, color = c.soft)
@@ -209,8 +225,10 @@ private fun ReviewLine(item: ReviewItem, state: AppState, today: LocalDate, onTi
     val c = LocalInk.current
     val k = item.candidate
     val category = state.categoryById[item.categoryId]
+    val account = k.accountHint?.let { h -> state.accounts.firstOrNull { it.digits != null && Matcher.sameHint(it.digits, h) && (it.bank == null || k.bank == null || it.bank == k.bank) }?.name }
+    val what = item.why ?: listOfNotNull(if (k.type == TxType.TRANSFER) "Transfer" else category?.name ?: "No category", account).joinToString(", ")
     Line(
-        item.merchant, subtitle = "${shortDay(k.date.toDay(), today)}, ${if (k.type == TxType.TRANSFER) "Transfer" else category?.name ?: "No category"}", onClick = onCategory,
+        item.merchant, subtitle = "${shortDay(k.date.toDay(), today)}, $what", onClick = onCategory,
         leading = { Checkbox(item.include, onTick) },
         trailing = {
             Text(LocalMoney.current.format(k.amount, signed = k.type == TxType.INCOME), style = figures, textDecoration = if (item.include) null else TextDecoration.LineThrough,

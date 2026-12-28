@@ -88,7 +88,7 @@ private const val REMINDERS = 3
  * and a skip in the same place every time.
  */
 @Composable
-fun Onboarding(vm: HisabViewModel, state: AppState, onReview: () -> Unit, done: () -> Unit) {
+fun Onboarding(vm: HisabViewModel, state: AppState, go: (String) -> Unit, done: () -> Unit) {
     var step by rememberSaveable { mutableIntStateOf(INTRO) }
     var seen by rememberSaveable { mutableIntStateOf(0) }
     // Finishing and restoring a backup both end here.
@@ -106,7 +106,7 @@ fun Onboarding(vm: HisabViewModel, state: AppState, onReview: () -> Unit, done: 
     ) { at ->
         when (at) {
             INTRO -> Intro(vm) { step = PAYMENTS }
-            PAYMENTS -> Payments(vm, onReview, back = { step = INTRO }) { step = LIMIT }
+            PAYMENTS -> Payments(vm, go, back = { step = INTRO }) { step = LIMIT }
             LIMIT -> Limit(vm, state, back = { step = PAYMENTS }) { step = REMINDERS }
             else -> Reminders(vm, state) { step = LIMIT }
         }
@@ -187,9 +187,9 @@ private fun Point(icon: ImageVector, text: String) = Row(Modifier.fillMaxWidth()
 private enum class From { MESSAGES, STATEMENT }
 
 @Composable
-private fun Payments(vm: HisabViewModel, onReview: () -> Unit, back: () -> Unit, skip: () -> Unit) {
+private fun Payments(vm: HisabViewModel, go: (String) -> Unit, back: () -> Unit, skip: () -> Unit) {
     var from by rememberSaveable { mutableStateOf(From.MESSAGES) }
-    val reader = rememberReader(vm, onReview)
+    val reader = rememberReader(vm, go)
     Step(
         1, "recommended", "Bring in your payments", "Pick one way to start. You can use the other later.", back,
         main = if (from == From.MESSAGES) "Read my messages" else "Choose a file", onMain = { if (from == From.MESSAGES) reader.messages(null) else reader.file() },
@@ -200,7 +200,7 @@ private fun Payments(vm: HisabViewModel, onReview: () -> Unit, back: () -> Unit,
         Spacer(Modifier.height(14.dp))
         Text("What happens next", Modifier.padding(horizontal = Edge), style = MaterialTheme.typography.titleSmall)
         Text(
-            if (from == From.MESSAGES) "Android asks for permission to read SMS. Then you see what Hisab found, and nothing is saved until you say so."
+            if (from == From.MESSAGES) "Android asks for permission to read SMS. Then you choose which accounts to track and check what Hisab found. Nothing is saved until you say so."
             else "You pick the file. Then you see what Hisab found, and nothing is saved until you say so.",
             Modifier.padding(horizontal = Edge).padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = LocalInk.current.soft,
         )

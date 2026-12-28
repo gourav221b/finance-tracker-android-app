@@ -12,6 +12,7 @@ import dev.gourav.hisab.core.ParsedStatement
 import dev.gourav.hisab.core.SmsParser
 import dev.gourav.hisab.core.Source
 import dev.gourav.hisab.core.StatementParser
+import dev.gourav.hisab.data.AccountChoice
 import dev.gourav.hisab.data.AppState
 import dev.gourav.hisab.data.HisabDao
 import dev.gourav.hisab.data.ReviewItem
@@ -38,7 +39,12 @@ import kotlinx.coroutines.withContext
 data class Session(
     val label: String, val source: Source, val items: List<ReviewItem> = emptyList(), val account: Long? = null,
     val opened: Opened? = null, val sheet: Int = 0, val columns: ColumnMap = ColumnMap(), val monthFirst: Boolean? = null, val skippedRows: Int = 0,
+    /** True when this replaces what earlier message syncs saved. */
+    val again: Boolean = false,
 )
+
+/** Accounts found in the messages, waiting for the person to say which to track. */
+class Picking(val found: List<dev.gourav.hisab.core.Candidate>, val choices: List<AccountChoice>, val again: Boolean)
 
 class Notice(val text: String, val action: String? = null, val onAction: () -> Unit = {})
 
@@ -47,6 +53,7 @@ class HisabViewModel(app: Application) : AndroidViewModel(app) {
     val repo = hisab.repo
     val state: StateFlow<AppState?> = repo.state.stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val session = MutableStateFlow<Session?>(null)
+    val picking = MutableStateFlow<Picking?>(null)
     val busy = MutableStateFlow<String?>(null)
     /** Set while a locked PDF waits for its password. The Boolean is true after a wrong attempt. */
     val locked = MutableStateFlow<Pair<Uri, Boolean>?>(null)
@@ -86,6 +93,13 @@ class HisabViewModel(app: Application) : AndroidViewModel(app) {
         hisab.alerts.afterChange()
     }
 
+    fun stopTracking(account: dev.gourav.hisab.data.Account) = viewModelScope.launch { repo.stopTracking(account); say("${account.name} is no longer tracked") }
+    fun join(from: Long, into: Long) = viewModelScope.launch { repo.join(from, into); say("Accounts combined") }
+    fun trackAgain(line: String) = viewModelScope.launch {
+        repo.settingsStore.update { s -> s.copy(leftOut = s.leftOut.lines().filter { it != line }.joinToString("\n")) }
+        say("It will be offered the next time you read messages")
+    }
+
     fun remove(account: dev.gourav.hisab.data.Account) = viewModelScope.launch { repo.delete(account) }
     fun remove(category: dev.gourav.hisab.data.Category) = viewModelScope.launch { repo.delete(category) }
 
@@ -97,34 +111,64 @@ class HisabViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun readMessages(since: Long?, onReview: () -> Unit) = work("Reading messages") {
+    /** Reads the inbox. When an account is new to Hisab, the person chooses what to track before anything else. */
+    fun readMessages(since: Long?, again: Boolean = false, go: (String) -> Unit) = work("Reading messages") {
         val s = repo.settings()
         val found = SmsInbox.read(hisab, since ?: SmsInbox.resumeFrom(s), s)
-        offer(Session("Messages", Source.SMS), found.let { repo.review(it) }, onReview, nothing = if (found.isEmpty()) "No bank messages found for these dates." else "Up to date. Everything in your messages is already here.")
+        val choices = repo.accountChoices(found)
+        val ask = !s.makeAccounts && (again || !s.accountsChosen || repo.unfamiliar(found, s).isNotEmpty())
+        when {
+            !ask || choices.isEmpty() -> proceed(found, again, go)
+            // With a single account there is nothing to choose.
+            choices.size == 1 && choices[0].known == null && choices[0].track && !again -> { repo.choose(choices); proceed(found, again, go) }
+            else -> { picking.value = Picking(found, choices, again); go("pick") }
+        }
     }
 
-    fun readPasted(text: String, onReview: () -> Unit) = work("Reading") {
+    /** Reads every message once more with today's rules and choices. What is saved now stays until the result is accepted. */
+    fun readAgain(go: (String) -> Unit) = viewModelScope.launch {
+        val oldest = repo.dao.txsNow().filter { it.source == Source.SMS }.minOfOrNull { it.date } ?: Long.MAX_VALUE
+        readMessages(minOf(oldest - 60_000, System.currentTimeMillis() - 90 * SmsInbox.DAY), again = true, go)
+    }
+
+    fun choose(choices: List<AccountChoice>, go: (String) -> Unit, onNothing: () -> Unit) = work("Sorting payments") {
+        val p = picking.value ?: return@work
+        repo.choose(choices)
+        proceed(p.found, p.again, go, onNothing)
+        picking.value = null
+    }
+
+    private suspend fun proceed(found: List<dev.gourav.hisab.core.Candidate>, again: Boolean, go: (String) -> Unit, onNothing: () -> Unit = {}) {
+        val kept = repo.keep(found, repo.settings())
+        offer(Session("Messages", Source.SMS, again = again), repo.review(kept, again = again), go, if (found.isEmpty()) "No bank messages found for these dates." else "Up to date. Everything in your messages is already here.", onNothing)
+    }
+
+    fun readPasted(text: String, go: (String) -> Unit) = work("Reading") {
         val now = System.currentTimeMillis()
         // Messages pasted together are separated by blank lines.
         val found = text.split(Regex("\\n\\s*\\n")).mapNotNull { SmsParser.parse("", it, now) }.ifEmpty { listOfNotNull(SmsParser.parse("", text, now)) }
         if (found.isEmpty()) throw ImportException("No payment found in that text. Paste the whole message from your bank.")
         // Reading the same text again must not add it again, so leave the time out of its identity.
         val stable = found.map { it.copy(fingerprint = "paste:" + SmsParser.hash(it.raw)) }
-        offer(Session("Pasted message", Source.SMS), repo.review(stable), onReview, "This payment is already in Hisab.")
+        offer(Session("Pasted message", Source.SMS), repo.review(stable), go, "This payment is already in Hisab.")
     }
 
-    private suspend fun offer(base: Session, items: List<ReviewItem>, onReview: () -> Unit, nothing: String) {
-        if (items.none { it.verdict.match != Match.SAVED }) {
+    private suspend fun offer(base: Session, items: List<ReviewItem>, go: (String) -> Unit, nothing: String, onNothing: () -> Unit = {}) {
+        val inbox = base.label == "Messages"
+        val aside = items.count { it.verdict.match == Match.NEW && it.why != null }
+        val useful = items.any { it.verdict.match == Match.LIKELY_SAME || it.verdict.match == Match.NEW && it.why == null }
+        val ready = base.copy(items = items)
+        if (!useful && !base.again && (inbox || aside == 0)) {
             val now = System.currentTimeMillis()
-            repo.settingsStore.update { it.copy(lastSync = now, lastSmsSync = if (base.label == "Messages") now else it.lastSmsSync) }
-            say(nothing)
+            repo.settingsStore.update { it.copy(lastSync = now, lastSmsSync = if (inbox) now else it.lastSmsSync) }
+            if (aside == 0) say(nothing) else say("Up to date. ${count(aside, "message")} left out, not everyday payments.", "Show") { session.value = ready; go("review") }
+            onNothing()
             return
         }
-        val ready = base.copy(items = items)
-        if (base.label == "Messages" && !repo.settings().reviewFirst && repo.settings().lastSync > 0) commit(ready) else { session.value = ready; onReview() }
+        if (inbox && !base.again && !repo.settings().reviewFirst && repo.settings().lastSync > 0) { commit(ready); onNothing() } else { session.value = ready; go("review") }
     }
 
-    fun openFile(uri: Uri, password: String? = null, onReview: () -> Unit) {
+    fun openFile(uri: Uri, password: String? = null, go: (String) -> Unit) {
         if (busy.value != null) return
         busy.value = "Opening file"
         viewModelScope.launch {
@@ -134,7 +178,7 @@ class HisabViewModel(app: Application) : AndroidViewModel(app) {
                 val columns = opened.tables.firstOrNull()?.let { StatementParser.detect(it) } ?: ColumnMap()
                 session.value = Session(opened.name, Source.FILE, opened = opened, columns = columns)
                 rebuild()
-                onReview()
+                go("review")
             } catch (e: NeedsPassword) {
                 locked.value = uri to e.wrong
             } catch (e: ImportException) {
@@ -160,15 +204,15 @@ class HisabViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun change(index: Int, item: ReviewItem) = session.update { s -> s?.copy(items = s.items.toMutableList().also { it[index] = item }) }
-    fun changeAll(include: Boolean) = session.update { s -> s?.copy(items = s.items.map { if (it.verdict.match == Match.NEW) it.copy(include = include) else it }) }
+    fun changeAll(include: Boolean) = session.update { s -> s?.copy(items = s.items.map { if (it.verdict.match == Match.NEW && it.why == null) it.copy(include = include) else it }) }
     fun account(id: Long?) = session.update { it?.copy(account = id) }
 
     fun commit(s: Session) = viewModelScope.launch {
-        val added = repo.commit(s.items, s.label, s.source, s.account)
+        val added = repo.commit(s.items, s.label, s.source, s.account, s.again)
         session.value = null
         val log = repo.dao.logsNow().maxByOrNull { it.id }
         // Setup shows the result on its next step.
-        if (added.isEmpty() || repo.settings().onboarded) say(if (added.isEmpty()) "Nothing added" else "${count(added.size, "transaction")} added", if (added.isEmpty() || log == null) null else "Undo") { log?.let(::undo) }
+        if (added.isEmpty() || repo.settings().onboarded) say(if (added.isEmpty()) "Nothing added" else "${count(added.size, "transaction")} added", if (added.isEmpty() || log == null || s.again) null else "Undo") { log?.let(::undo) }
         hisab.alerts.afterChange(added)
     }
 

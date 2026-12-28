@@ -157,12 +157,13 @@ object StatementParser {
         val base = "$date|$signed|${note.lowercase()}|${balance ?: ""}"
         val nth = seen.merge(base, 1, Int::plus)!!
         val ref = Regex("[0-9]{9,22}").find(refCell)?.value?.trimStart('0')?.takeIf { it.length >= 8 } ?: Regex("(?<![0-9])[0-9]{12}(?![0-9])").find(note)?.value
-        val cardBill = Regex("(?i)(credit ?card|\\bcc\\b|cred club|\\bcred\\b).{0,20}(payment|bill|pymt)|payment received|autopay thank").containsMatchIn(note)
+        val deposit = Regex("(?i)\\b(?:FD|RD|TD|fixed deposit|term deposit|recurring deposit|FD through|FD booked|FD premat|FD mat)\\b").containsMatchIn(note) && !Regex("(?i)\\b(?:int|interest|tds)\\b").containsMatchIn(note)
+        val cardBill = deposit || Regex("(?i)(credit ?card|\\bcc\\b|cred club|\\bcred\\b).{0,20}(payment|bill|pymt)|payment received|autopay thank").containsMatchIn(note)
         val merchant = merchantFrom(note).ifBlank { if (signed < 0) "Payment" else "Money received" }
         return Candidate(
             type = if (cardBill) TxType.TRANSFER else if (signed < 0) TxType.EXPENSE else TxType.INCOME,
             amount = kotlin.math.abs(signed), date = Dates.millis(date, time), merchant = merchant, accountHint = hint, bank = bank, ref = ref,
-            balance = balance, source = Source.FILE, fingerprint = "file:" + SmsParser.hash("$base|$nth"), raw = note,
+            balance = balance, inward = signed > 0, source = Source.FILE, fingerprint = "file:" + SmsParser.hash("$base|$nth"), raw = note,
         )
     }
 

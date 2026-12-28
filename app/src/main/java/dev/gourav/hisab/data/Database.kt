@@ -165,6 +165,12 @@ interface HisabDao {
     @Query("UPDATE Tx SET categoryId = :to WHERE categoryId = :from") suspend fun moveCategory(from: Long, to: Long?)
     @Query("UPDATE Tx SET accountId = NULL WHERE accountId = :id") suspend fun clearAccount(id: Long)
     @Query("UPDATE Tx SET toAccountId = NULL WHERE toAccountId = :id") suspend fun clearToAccount(id: Long)
+    @Query("UPDATE Tx SET accountId = :into WHERE accountId = :id") suspend fun moveAccount(id: Long, into: Long)
+    @Query("UPDATE Tx SET toAccountId = :into WHERE toAccountId = :id") suspend fun moveToAccount(id: Long, into: Long)
+    @Query("DELETE FROM Tx WHERE source = 'SMS' AND fingerprint LIKE 'sms:%'") suspend fun deleteFromMessages()
+    @Query("DELETE FROM Mark WHERE `key` LIKE 'skip:sms:%'") suspend fun forgetSkippedMessages()
+    /** Removes what was read for an account and keeps what the person typed in. */
+    @Query("DELETE FROM Tx WHERE (accountId = :id OR (accountId IS NULL AND toAccountId = :id)) AND source IN ('SMS', 'FILE')") suspend fun deleteReadFor(id: Long)
     @Query("DELETE FROM Rule WHERE categoryId = :id") suspend fun deleteRulesFor(id: Long)
     @Query("DELETE FROM Mark WHERE `key` LIKE 'alert:%' AND at < :before") suspend fun forgetAlerts(before: Long)
 

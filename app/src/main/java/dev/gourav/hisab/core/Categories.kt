@@ -1,7 +1,7 @@
 package dev.gourav.hisab.core
 
 /** The categories a new install starts with. People can rename, recolour, hide or add to all of them. */
-data class CategorySeed(val key: String, val name: String, val icon: String, val color: Int, val type: TxType, val words: List<String> = emptyList())
+data class CategorySeed(val key: String, val name: String, val icon: String, val color: Int, val type: TxType, val words: List<String> = emptyList(), val counts: Boolean = true)
 
 object Categories {
     val seeds = listOf(
@@ -18,9 +18,9 @@ object Categories {
         CategorySeed("travel", "Travel", "flight", 10, TxType.EXPENSE, listOf("makemytrip", "goibibo", "cleartrip", "ixigo", "indigo", "air india", "akasa", "vistara", "oyo", "airbnb", "booking com", "hotel", "agoda", "easemytrip")),
         CategorySeed("education", "Learning", "school", 11, TxType.EXPENSE, listOf("udemy", "coursera", "school", "college", "university", "tuition", "byju", "unacademy", "books", "kindle")),
         CategorySeed("cash", "Cash withdrawal", "cash", 3, TxType.EXPENSE, listOf("atm withdrawal", "cash withdrawal", "atw", "nwd")),
-        CategorySeed("invest", "Investments", "growth", 2, TxType.EXPENSE, listOf("zerodha", "groww", "upstox", "indmoney", "mutual fund", "sip", "nps", "ppf", "kuvera", "coin", "smallcase", "bse limited", "nse clearing", "iccl")),
+        CategorySeed("invest", "Investments", "growth", 2, TxType.EXPENSE, listOf("zerodha", "groww", "upstox", "indmoney", "mutual fund", "sip", "nps", "ppf", "kuvera", "coin", "smallcase", "bse limited", "nse clearing", "iccl"), counts = false),
         CategorySeed("loans", "Loans and EMI", "bank", 5, TxType.EXPENSE, listOf("emi", "loan", "bajaj fin", "home credit", "cred")),
-        CategorySeed("fees", "Bank charges", "receipt", 11, TxType.EXPENSE, listOf("charges", "annual fee", "late fee", "gst", "penalty", "amc")),
+        CategorySeed("fees", "Bank charges", "receipt", 11, TxType.EXPENSE, listOf("charges", "annual fee", "late fee", "gst", "penalty", "amc", "tds", "tax deducted")),
         CategorySeed("other", "Everything else", "dots", 11, TxType.EXPENSE),
         CategorySeed("salary", "Salary", "work", 2, TxType.INCOME, listOf("salary", "payroll", "sal credit", "wages")),
         CategorySeed("interest", "Interest", "growth", 6, TxType.INCOME, listOf("interest", "int pd", "dividend")),

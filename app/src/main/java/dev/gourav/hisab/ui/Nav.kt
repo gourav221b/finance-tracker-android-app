@@ -81,7 +81,7 @@ fun HisabNav(vm: HisabViewModel, state: AppState, incoming: Incoming?, onHandled
     val busy by vm.busy.collectAsStateWithLifecycle()
     val locked by vm.locked.collectAsStateWithLifecycle()
     val route = nav.currentBackStackEntryAsState().value?.destination?.route
-    val review = { nav.navigate("review") { launchSingleTop = true } }
+    val review = { to: String -> nav.navigate(to) { launchSingleTop = true } }
 
     LaunchedEffect(Unit) {
         vm.notices.collect { n ->
@@ -93,7 +93,7 @@ fun HisabNav(vm: HisabViewModel, state: AppState, incoming: Incoming?, onHandled
         val i = incoming ?: return@LaunchedEffect
         onHandled()
         when {
-            i.file != null -> vm.openFile(i.file, onReview = review)
+            i.file != null -> vm.openFile(i.file, go = review)
             i.text != null -> vm.readPasted(i.text, review)
             i.open == "add" -> nav.navigate("tx/0")
             i.open == "sync" -> nav.navigate("sync") { launchSingleTop = true }
@@ -124,7 +124,7 @@ fun HisabNav(vm: HisabViewModel, state: AppState, incoming: Incoming?, onHandled
         ) {
             val id = listOf(navArgument("id") { type = NavType.LongType })
             composable("welcome") { Onboarding(vm, state, review) { nav.navigate("home") { popUpTo("welcome") { inclusive = true } } } }
-            composable("home") { Home(vm, state, nav) }
+            composable("home") { Home(vm, state, nav, review) }
             composable("transactions") { Transactions(state, nav, null, null) }
             composable("list?category={category}&account={account}", listOf(navArgument("category") { type = NavType.LongType; defaultValue = -1L }, navArgument("account") { type = NavType.LongType; defaultValue = -1L })) {
                 Transactions(state, nav, it.arguments!!.getLong("category").takeIf { v -> v >= 0 }, it.arguments!!.getLong("account").takeIf { v -> v >= 0 })
@@ -132,6 +132,11 @@ fun HisabNav(vm: HisabViewModel, state: AppState, incoming: Incoming?, onHandled
             composable("insights") { InsightsScreen(state, nav) }
             composable("plan") { Plan(vm, state, nav) }
             composable("sync") { Sync(vm, state, nav, review) }
+            composable("pick") { PickAccounts(vm, state, back = { nav.popBackStack() }) { to -> nav.navigate(to) { popUpTo("pick") { inclusive = true } } } }
+            composable("spend/{id}?span={span}&back={back}&account={account}", id + listOf(navArgument("span") { defaultValue = "MONTH" }, navArgument("back") { type = NavType.IntType; defaultValue = 0 }, navArgument("account") { type = NavType.LongType; defaultValue = -1L })) {
+                val a = it.arguments!!
+                SpendScreen(state, nav, a.getLong("id").takeIf { v -> v > 0 }, dev.gourav.hisab.core.Span.valueOf(a.getString("span")!!), a.getInt("back"), a.getLong("account").takeIf { v -> v >= 0 })
+            }
             composable("review") { Review(vm, state) { nav.popBackStack() } }
             composable("tx/{id}", id) { EditTx(vm, state, it.arguments!!.getLong("id")) { nav.popBackStack() } }
             composable("budget/{id}", id) { EditBudget(vm, state, it.arguments!!.getLong("id")) { nav.popBackStack() } }
@@ -147,7 +152,7 @@ fun HisabNav(vm: HisabViewModel, state: AppState, incoming: Incoming?, onHandled
             composable("settings/alerts") { AlertSettings(vm, state, nav) }
             composable("settings/privacy") { PrivacySettings(vm, state, nav) }
             composable("settings/backup") { BackupSettings(vm, nav) }
-            composable("accounts") { Accounts(state, nav) }
+            composable("accounts") { Accounts(vm, state, nav) }
             composable("categories") { CategoriesScreen(state, nav) }
             composable("rules") { Rules(state, nav) }
         }

@@ -171,7 +171,7 @@ fun SyncSettings(vm: HisabViewModel, state: AppState, nav: NavHostController) = 
     SwitchLine("Check before saving", "Shows what was found so you can correct it first", s.reviewFirst) { v -> vm.settings { it.copy(reviewFirst = v) } }
     ChoiceLine("Read by itself", s.autoSyncHours, listOf(0 to "Off", 6 to "Every 6 hours", 12 to "Twice a day", 24 to "Once a day"), "Adds new payments in the background without asking. Needs message permission.") { v -> vm.settings { it.copy(autoSyncHours = v) }; if (v > 0) ask() }
     SwitchLine("Only business senders", "Ignores payment messages that come from a phone number", s.businessOnly) { v -> vm.settings { it.copy(businessOnly = v) } }
-    SwitchLine("Create accounts by themselves", "Makes an account the first time a new card or bank number appears", s.makeAccounts) { v -> vm.settings { it.copy(makeAccounts = v) } }
+    SwitchLine("Add new accounts without asking", "Otherwise Hisab asks the first time a new account appears", s.makeAccounts) { v -> vm.settings { it.copy(makeAccounts = v) } }
     TextLine("Senders to ignore", s.ignoredSenders, "Separate them with commas", "PAYTM, AMAZON", empty = "None") { v -> vm.settings { it.copy(ignoredSenders = v) } }
 }
 
@@ -215,12 +215,21 @@ fun BackupSettings(vm: HisabViewModel, nav: NavHostController) = SettingsPage("B
 }
 
 @Composable
-fun Accounts(state: AppState, nav: NavHostController) = SettingsPage("Accounts", nav) {
+fun Accounts(vm: HisabViewModel, state: AppState, nav: NavHostController) = SettingsPage("Accounts", nav) {
     state.accounts.forEach { a ->
-        Line(a.name, subtitle = listOfNotNull(a.digits?.let { "Ends in $it" }, if (a.archived) "Hidden" else null, if (!a.inTotal) "Not in the total" else null).joinToString(", "), onClick = { nav.navigate("account/${a.id}") },
+        Line(a.name, subtitle = listOfNotNull(a.digits?.let { "Ends in ${it.replace(",", " and ")}" }, if (a.archived) "Hidden" else null, if (!a.inTotal) "Not in the total" else null).joinToString(", "), onClick = { nav.navigate("account/${a.id}") },
             leading = { Dot(accountIcon(a.kind), markColor(a.color)) }, trailing = { Text(LocalMoney.current.format(state.balanceOf(a)), style = figures) })
     }
     Line("Add an account", onClick = { nav.navigate("account/0") }, leading = { Dot(iconSet.getValue("star"), LocalInk.current.accent) })
+    val out = state.settings.leftOut.lines().filter { '|' in it }
+    if (out.isNotEmpty()) {
+        Heading("Not tracked")
+        Text("Messages about these are ignored.", Modifier.padding(horizontal = Edge), style = MaterialTheme.typography.bodyMedium, color = LocalInk.current.soft)
+        out.forEach { line ->
+            val (bank, digits) = line.split('|', limit = 2)
+            Line(if (digits.isEmpty()) "Messages that name no account" else "${bank.ifEmpty { "Account" }} $digits", trailing = { androidx.compose.material3.TextButton({ vm.trackAgain(line) }) { Text("Track") } })
+        }
+    }
 }
 
 @Composable

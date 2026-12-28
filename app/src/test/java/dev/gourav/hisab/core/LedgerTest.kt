@@ -39,6 +39,12 @@ class LedgerTest {
 
     @Test fun twoTeasStayTwoTeas() = assertEquals(listOf(Match.NEW, Match.NEW), check(listOf(c(2000, dec10, "a", Source.SMS), c(2000, dec10, "b", Source.SMS)), emptyList()))
 
+    @Test fun anAccountCanHaveACardToo() {
+        assertTrue(Matcher.sameHint("1234,4321", "4321"))
+        assertTrue(Matcher.sameHint("123", "5123"))
+        assertTrue(!Matcher.sameHint("1234,4321", "9999"))
+    }
+
     @Test fun salaryMonths() {
         val cal = Calendar(monthStartDay = 25)
         assertEquals(LocalDate.of(2025, 11, 25), cal.period(Span.MONTH, dec10).start)

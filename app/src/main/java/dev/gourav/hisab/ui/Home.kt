@@ -44,6 +44,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -52,22 +53,25 @@ import dev.gourav.hisab.core.BudgetStatus
 import dev.gourav.hisab.core.Budgets
 import dev.gourav.hisab.core.Insights
 import dev.gourav.hisab.core.Period
+import dev.gourav.hisab.core.Source
 import dev.gourav.hisab.core.Span
 import dev.gourav.hisab.core.toDay
 import dev.gourav.hisab.data.AppState
 import dev.gourav.hisab.data.Bill
 import dev.gourav.hisab.data.Budget
 import dev.gourav.hisab.data.HomePart
+import dev.gourav.hisab.sync.SmsInbox
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
 fun AppState.status(b: Budget, today: LocalDate): BudgetStatus = Budgets.status(counted, b.amount, b.categoryIds, b.span, b.rollover, settings.calendar, today)
 
 @Composable
-fun Home(vm: HisabViewModel, state: AppState, nav: NavHostController) {
+fun Home(vm: HisabViewModel, state: AppState, nav: NavHostController, go: (String) -> Unit) {
     val s = state.settings
     val money = LocalMoney.current
     val c = LocalInk.current
+    val context = LocalContext.current
     val today = LocalDate.now()
     val month = remember(s, today) { s.calendar.period(Span.MONTH, today) }
     val inMonth = remember(state, month) { Insights.inside(state.counted, month) }
@@ -86,6 +90,9 @@ fun Home(vm: HisabViewModel, state: AppState, nav: NavHostController) {
         item { Headline(status, spent, month, today) { nav.navigate("budget/0") } }
         // With nothing recorded there is only one useful thing to do, so show that instead of empty sections.
         val empty = state.txs.isEmpty()
+        if (!s.accountsChosen && state.txs.any { it.source == Source.SMS }) item(key = "tidy") {
+            Ask("Seeing payments that don't belong?", "Hisab now leaves out deposits, TDS and similar messages, and lets you choose which accounts to track. Read your messages again to clean things up. You check the result first.", "Choose my accounts", { if (SmsInbox.allowed(context)) vm.readAgain(go) else nav.navigate("sync") }, "Not now") { vm.settings { it.copy(accountsChosen = true) } }
+        }
         if (empty) item(key = "start") { StartHere({ nav.navigate("sync") }) { nav.navigate("tx/0") } }
         s.homeParts.filter { !empty || it == HomePart.BUDGETS || it == HomePart.BILLS || it == HomePart.ACCOUNTS && state.accounts.size > 1 }.forEach { part ->
             when (part) {
@@ -125,16 +132,20 @@ fun Home(vm: HisabViewModel, state: AppState, nav: NavHostController) {
 }
 
 @Composable
-private fun StartHere(onSync: () -> Unit, onAdd: () -> Unit) {
+private fun StartHere(onSync: () -> Unit, onAdd: () -> Unit) = Ask("Bring in your payments", "Hisab fills this page from your bank messages or a statement. You check everything before it's saved.", "Choose how", onSync, "Add one yourself", onAdd)
+
+/** One thing worth doing now, with one clear button. */
+@Composable
+private fun Ask(title: String, text: String, main: String, onMain: () -> Unit, second: String, onSecond: () -> Unit) {
     val c = LocalInk.current
     val shape = RoundedCornerShape(16.dp)
     Column(Modifier.fillMaxWidth().padding(horizontal = Edge, vertical = 24.dp).clip(shape).background(c.raised).border(1.dp, c.line, shape).padding(20.dp)) {
-        Text("Bring in your payments", style = MaterialTheme.typography.titleLarge)
+        Text(title, style = MaterialTheme.typography.titleLarge)
         Spacer(Modifier.height(6.dp))
-        Text("Hisab fills this page from your bank messages or a statement. You check everything before it's saved.", style = MaterialTheme.typography.bodyLarge, color = c.soft)
+        Text(text, style = MaterialTheme.typography.bodyLarge, color = c.soft)
         Spacer(Modifier.height(18.dp))
-        Button(onSync, Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(12.dp)) { Text("Choose how") }
-        TextButton(onAdd, Modifier.fillMaxWidth().padding(top = 4.dp).height(48.dp)) { Text("Add one yourself") }
+        Button(onMain, Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(12.dp)) { Text(main) }
+        TextButton(onSecond, Modifier.fillMaxWidth().padding(top = 4.dp).height(48.dp)) { Text(second) }
     }
 }
 

@@ -21,7 +21,15 @@ class SmsParserTest {
         assertEquals(body, account, c.accountHint)
         if (ref != null) assertEquals(body, ref, c.ref)
         assertEquals(body, balance, c.balance)
+        assertNull("$body: ${c.aside}", c.aside)
     }
+
+    private fun expectAside(sender: String, body: String, why: String) {
+        val c = read(sender, body) ?: return // Not reading it at all is just as good.
+        assertEquals(body, why, c.aside)
+    }
+
+    private fun message(minute: Int, body: String) = SmsParser.parse("VM-HDFCBK", body, 1_765_500_000_000 + minute * 60_000L)!!
 
     @Test fun debits() {
         expect("VM-HDFCBK", "Sent Rs.120.00\nFrom HDFC Bank A/C *1234\nTo SWIGGY\nOn 12/12/25\nRef 534612345678\nNot You?\nCall 18002586161/SMS BLOCK UPI to 7308080808", TxType.EXPENSE, 12000, "Swiggy", "1234", "534612345678")
@@ -45,11 +53,64 @@ class SmsParserTest {
         expect("VM-KOTAKB", "Received Rs.500.00 in your Kotak Bank AC X1234 from rahul@okaxis on 12-12-25.UPI Ref:534612345677.", TxType.INCOME, 50000, "Rahul", "1234", "534612345677")
         expect("VM-HDFCBK", "Update! INR 85,000.00 deposited in HDFC Bank A/c XX1234 on 01-DEC-25 for SALARY ACME CORP.Avl bal INR 94,550.00. Cheque deposits in A/C are subject to clearing", TxType.INCOME, 8500000, "Salary Acme Corp", "1234", null, 9455000)
         expect("VK-ICICIT", "Dear Customer, Acct XX123 is credited with Rs 750.00 on 12-Dec-25 from ANITA ROY. UPI:534612345678-ICICI Bank.", TxType.INCOME, 75000, "Anita Roy", "123", "534612345678")
-        expect("AX-AMAZON", "Refund of Rs 349.00 for your order has been credited to your account XX1234.", TxType.INCOME, 34900, null, "1234")
+        expect("VM-HDFCBK", "You have received a payment of Rs.700.00 from RAHUL SHARMA in your A/c XX1234 on 12-12-25.", TxType.INCOME, 70000, "Rahul Sharma", "1234")
+        expect("VK-ICICIT", "Interest of Rs 512.00 on FD XX5566 credited to your Acct XX123 on 31-Dec-25.", TxType.INCOME, 51200, "Interest", "123")
     }
 
     @Test fun cardBillIsNotIncomeOrSpending() {
         expect("VM-SBICRD", "Payment of Rs.12,000.00 has been received on your SBI Credit Card ending 1234 on 12/12/25.", TxType.TRANSFER, 1200000, "Card bill payment", "1234")
+    }
+
+    @Test fun depositsAreTransfersNotSpending() {
+        expect("VM-HDFCBK", "Rs.50000.00 debited from A/c XX1234 on 12-12-25 for opening of FD XX9988. Avl bal Rs.12000.00", TxType.TRANSFER, 5000000, "Into a deposit", "1234", null, 1200000)
+        expect("VM-HDFCBK", "Your FD XX9988 has matured. Rs.53,250.00 credited to A/c XX1234 on 12-12-25.", TxType.TRANSFER, 5325000, "From a deposit", "1234")
+        assertTrue(read("VM-HDFCBK", "Your FD XX9988 has matured. Rs.53,250.00 credited to A/c XX1234 on 12-12-25.")!!.inward)
+    }
+
+    @Test fun messagesThatAreNotEverydayMoney() {
+        val tax = "Tax taken from a deposit or income"
+        expectAside("VM-HDFCBK", "TDS of Rs.450.00 deducted on interest paid for your Fixed Deposit A/c XX9988 on 30-DEC-25.", tax)
+        expectAside("AD-SBIINB", "Dear Customer, Rs.500.00 debited towards TDS from TD A/c XXXX7711 on 30Dec25 -SBI", tax)
+        expectAside("VM-AXISBK", "INR 312.00 debited from A/c no. XX1234 on 31-12-25 towards TDS for FY 2025-26", tax)
+        expectAside("VK-ICICIT", "Interest of Rs 512.00 credited to your FD A/c XX5566 on 31-Dec-25.", "Inside a deposit, not your everyday account")
+        expectAside("JD-SBIINB", "Rs 1000 credited to your Recurring Deposit account XXXXX8812 on 05Dec25 -SBI", "Inside a deposit, not your everyday account")
+        expectAside("VM-HDFCBK", "Dear Customer, INR 5,000.00 has been credited to the beneficiary a/c XX4455 via NEFT on 12-12-25. Ref N123456789", "Confirms a transfer you already made")
+        expectAside("AX-AIRTEL", "Hi, we have received your payment of Rs 499 for Airtel mobile 98XXXXXX10. Thank you.", "A company confirming your payment")
+        expectAside("VM-LICIND", "Premium of Rs.12,000 received for policy XX3344. Thank you for the payment.", "A company confirming your payment")
+        expectAside("VM-HDFCBK", "Payment of Rs 8,500 received towards Loan A/c XX6677 on 05-12-25.", "Inside a loan account")
+        expectAside("VM-EPFOHO", "Dear XXXX1122, your passbook balance against KN/BNG is Rs. 1,20,000. Contribution of Rs. 3,600 for due month Nov-25 has been received.", "A retirement fund update")
+        expectAside("VM-CAMSMF", "Your purchase of Rs.5,000 in Axis Bluechip Fund, folio 9911 processed. Units 98.1, NAV 50.9", "An investment update")
+        expectAside("VM-HDFCBK", "Rs.15000 blocked in A/c XX1234 towards IPO ASBA application debited on allotment.", "Money on hold, not spent")
+        expectAside("AX-AMAZON", "Refund of Rs 349.00 for your order has been credited to your account XX1234.", "A shop's refund notice. Your bank tells you when it arrives")
+        expectAside("VM-SWIGGY", "Rs 250 paid for your order. Enjoy your meal!", "Not from a bank")
+    }
+
+    @Test fun depositsAndLoansNeverBecomeTheAccount() {
+        assertNull(read("VK-ICICIT", "Interest of Rs 512.00 credited to your FD A/c XX5566 on 31-Dec-25.")!!.accountHint)
+        assertNull(read("VM-HDFCBK", "Payment of Rs 8,500 received towards Loan A/c XX6677 on 05-12-25.")!!.accountHint)
+        assertEquals("1234", read("VM-HDFCBK", "Rs.8500 debited from A/c XX1234 for EMI of Loan A/c XX6677 on 05-12-25")!!.accountHint)
+    }
+
+    @Test fun groupsAccountsSoAPersonCanChoose() {
+        val list = listOf(
+            message(1, "Sent Rs.120.00 From HDFC Bank A/C *1234 To SWIGGY On 12/12/25 Ref 534612345601"),
+            message(2, "Sent Rs.80.00 From HDFC Bank A/C *1234 To ZOMATO On 12/12/25 Ref 534612345602"),
+            message(3, "Spent Rs.450 On HDFC Bank Debit Card 4321 At DMART On 2025-12-12:10:11:12."),
+            read("VK-ICICIT", "ICICI Bank Acct XX123 debited for Rs 240.00 on 12-Dec-25; ZOMATO credited. UPI:534612345670.")!!,
+        )
+        val found = Found.accounts(list)
+        assertEquals(listOf("HDFC Bank|1234" to 2, "HDFC Bank|4321" to 1, "ICICI Bank|123" to 1).toSet(), found.map { it.key to it.payments }.toSet())
+        assertTrue(found.first { it.digits == "4321" }.debitCard)
+        assertFalse(found.first { it.digits == "1234" }.card)
+    }
+
+    @Test fun movingMoneyBetweenOwnAccountsIsFoundOnce() {
+        val out = read("VM-HDFCBK", "Rs.5000.00 debited from A/c XX1234 on 12-12-25 to GOURAV Ref 534612345603")!!
+        val into = read("VK-ICICIT", "Dear Customer, Acct XX123 is credited with Rs 5000.00 on 12-Dec-25 from GOURAV. UPI:534612345603-ICICI Bank.")!!
+        val salary = read("VK-ICICIT", "Dear Customer, Acct XX123 is credited with Rs 5000.00 on 12-Dec-25 from ACME. UPI:534612345699-ICICI Bank.")!!
+        val ids = mapOf("1234" to 1L, "123" to 2L)
+        assertEquals(mapOf(1 to 2), Found.ownTransfers(listOf(salary, out, into)) { ids[it.accountHint] })
+        assertEquals("one account under two numbers", emptyMap<Int, Int>(), Found.ownTransfers(listOf(out, into)) { 1L })
     }
 
     @Test fun messagesThatMovedNoMoney() {

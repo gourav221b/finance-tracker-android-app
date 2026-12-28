@@ -111,7 +111,10 @@ object Matcher {
     }
 
     /** Banks print three to six closing digits, so compare the ones both sides have. */
-    fun sameHint(a: String, b: String): Boolean = minOf(a.length, b.length).let { it >= 3 && a.takeLast(it) == b.takeLast(it) }
+    private fun sameDigits(a: String, b: String): Boolean = minOf(a.length, b.length).let { it >= 3 && a.takeLast(it) == b.takeLast(it) }
+
+    /** Either side can list several numbers, such as an account and its debit card: "1234,4321". */
+    fun sameHint(a: String, b: String): Boolean = a.split(',').any { x -> b.split(',').any { y -> sameDigits(x.trim(), y.trim()) } }
 }
 
 // ---- Sums ----

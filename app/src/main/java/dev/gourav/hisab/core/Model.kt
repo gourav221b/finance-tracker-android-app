@@ -19,6 +19,13 @@ data class Candidate(
     /** Identifies this exact message or statement row, so reading it twice never adds it twice. */
     val fingerprint: String,
     val raw: String = "",
+    /** Why this probably isn't everyday money, in words for the person. Null for an ordinary payment. */
+    val aside: String? = null,
+    /** For a transfer: true when the money arrived in [accountHint] rather than left it. */
+    val inward: Boolean = false,
+    /** For a transfer between the person's own accounts: where it arrived. */
+    val toHint: String? = null,
+    val toBank: String? = null,
 )
 
 object Amounts {

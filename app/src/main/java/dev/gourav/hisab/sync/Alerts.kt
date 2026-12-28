@@ -71,7 +71,7 @@ class Alerts(private val context: Context, private val repo: Repository) {
         if (s.remindSync) {
             val overdue = Reminders.syncDue(s.lastSync.takeIf { it > 0 }?.toDay(), s.installedAt.takeIf { it > 0 }?.toDay() ?: today, today, s.remindAfter, s.remindEvery)
             if (overdue != null) {
-                val waiting = if (SmsInbox.allowed(context)) repo.review(SmsInbox.read(context, SmsInbox.resumeFrom(s), s)).count { it.include } else 0
+                val waiting = if (SmsInbox.allowed(context)) repo.review(repo.keep(SmsInbox.read(context, SmsInbox.resumeFrom(s), s), s)).count { it.include } else 0
                 val text = if (waiting > 0) "$waiting new ${if (waiting == 1) "transaction is" else "transactions are"} waiting in your messages." else "Sync your messages or import a statement to bring Hisab up to date."
                 Notifier.show(context, Channel.SYNC, 100, if (s.lastSync == 0L) "You haven't synced yet" else "Not synced for ${days(overdue)}", text, "sync")
             }

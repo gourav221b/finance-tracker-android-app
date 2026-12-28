@@ -172,21 +172,31 @@ fun EditAccount(vm: HisabViewModel, state: AppState, id: Long, done: () -> Unit)
     var inTotal by rememberSaveable { mutableStateOf(old?.inTotal ?: true) }
     var archived by rememberSaveable { mutableStateOf(old?.archived ?: false) }
     var asking by remember { mutableStateOf(false) }
+    var joining by remember { mutableStateOf(false) }
+    var stopping by remember { mutableStateOf(false) }
+    if (stopping && old != null) Confirm("Stop tracking ${old.name}?", "This removes the ${count(state.txs.count { (it.accountId == old.id || it.accountId == null && it.toAccountId == old.id) && (it.source == Source.SMS || it.source == Source.FILE) }, "transaction")} read for it. Ones you added yourself stay. You can track it again from Accounts.", "Stop tracking", { stopping = false }) { vm.stopTracking(old); done() }
     FormPage(if (old == null) "New account" else "Account", done, save = "Save account", canSave = name.isNotBlank(), actions = { if (old != null) IconButton({ asking = true }) { Icon(Icons.Outlined.DeleteOutline, "Delete account") } }, onSave = {
         val base = old ?: Account(name = name)
         // A changed balance is a fresh starting point. Everything after now is added to it.
-        val a = base.copy(name = name.trim(), kind = kind, digits = digits.filter { it.isDigit() }.takeLast(4).ifEmpty { null }, color = color, inTotal = inTotal, archived = archived)
+        val a = base.copy(name = name.trim(), kind = kind, digits = digits.split(',', ' ').map { d -> d.filter { it.isDigit() }.takeLast(4) }.filter { it.length >= 3 }.distinct().joinToString(",").ifEmpty { null }, color = color, inTotal = inTotal, archived = archived)
             .let { if (balance != now || old == null) it.copy(balance = Amounts.parse(balance) ?: 0, balanceAt = System.currentTimeMillis()) else it }
         vm.edit { save(a) }; done()
     }) {
         Chips(listOf(AccountKind.BANK to "Bank", AccountKind.CARD to "Card", AccountKind.WALLET to "Wallet", AccountKind.CASH to "Cash"), kind) { kind = it }
         Field("Name", name, { name = it })
         Field("Balance right now", balance, { balance = it }, number = true, helper = if (kind == AccountKind.CARD) "Use a minus sign for money you owe" else "Hisab keeps it current from here")
-        if (kind != AccountKind.CASH) Field("Last 3 or 4 digits", digits, { digits = it }, number = true, helper = "As they appear in your bank's messages. This is how messages find this account.")
+        if (kind != AccountKind.CASH) Field("Last 3 or 4 digits", digits, { digits = it }, helper = "How messages find this account. Add its debit card too, separated by a comma, such as 1234, 4321.")
         Heading("Colour")
         ColorRow(color) { color = it }
         SwitchLine("Count in the total", null, inTotal) { inTotal = it }
         SwitchLine("Hide this account", "Its transactions stay", archived) { archived = it }
+        if (old != null) {
+            Thin()
+            val others = state.accounts.filter { it.id != old.id && !it.archived && it.kind != AccountKind.CASH }
+            if (others.isNotEmpty()) Line("Combine with another account", subtitle = "For a debit card or a second name for the same account", tight = false, onClick = { joining = true })
+            if (old.digits != null) Line("Stop tracking", subtitle = "Removes what was read for it and ignores its messages", tight = false, onClick = { stopping = true })
+            if (joining) ChoiceDialog("Same money as", null, others.map { it.id to it.name }, { joining = false }) { joining = false; vm.join(old.id, it); done() }
+        }
     }
     if (asking) Confirm("Delete this account?", "Its transactions stay, without an account.", "Delete account", { asking = false }) { vm.remove(old!!); done() }
 }

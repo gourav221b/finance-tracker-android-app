@@ -4,7 +4,9 @@ A quiet finance tracker for Android. It reads your bank messages and statements,
 
 Everything stays on the phone. The app doesn't have Android's internet permission, so it can't send your data anywhere.
 
-![Home, insights, checking what was read, and sync](docs/screens-light.webp)
+![Home, where the money went, the running total, and one category](docs/screens-light.webp)
+
+![Choosing which accounts to track, and what gets left out](docs/screens-accounts.webp)
 
 ![The same app in the dark tea green theme](docs/screens-dark.webp)
 
@@ -24,6 +26,9 @@ Everything shown in these pictures is made up.
 **Syncing**
 - Reads payment messages from Indian banks, cards and wallets. It skips OTPs, offers, due dates, payment requests and failed payments
 - Imports statements from Excel (`.xlsx` and old `.xls`), CSV and PDF, including PDFs locked with a password
+- Lets you choose which accounts to track, combine a debit card with its account, and ignore the rest
+- Leaves out messages that aren't everyday money, such as TDS, deposits, loans and companies confirming a payment, and says why
+- Counts money moved between your own accounts as a transfer, not as spending and income
 - Shows what it found before saving, and lets you fix the columns if a file has an unusual layout
 - Recognises the same payment in a message and a statement, so it isn't added twice
 - Keeps a history of every sync, and any recent one can be undone
@@ -35,7 +40,9 @@ Everything shown in these pictures is made up.
 - Early warning when you're heading over budget, a daily limit, large payments, upcoming bills and a weekly summary
 
 **Cost analysis**
-- Where the money went, compared with the same point last week, month or year
+- A ring of where the money went, with every category opening to its trend, places and payments
+- The running total against last week, month or year, and money in beside money out
+- All of it for one account or for all of them
 - What changed, top places, spending by weekday, and where the month is heading
 - Regular costs and subscriptions, found from your payments, with what they add up to in a year
 
@@ -56,7 +63,7 @@ Android is strict about apps from outside the Play Store that ask to read messag
 **1. Play Protect may block the install.** In India and some other countries, it blocks apps that ask for message access when they're installed from a browser, chat app or file manager. Installing over USB is the dependable way:
 
 ```
-adb install hisab-1.1.0.apk
+adb install hisab-1.2.0.apk
 ```
 
 **2. On Android 15 and newer, the SMS permission may be greyed out.** Open the phone's Settings, then Apps, then Hisab. Tap the three dots, choose **Allow restricted settings**, and then allow SMS under Permissions.
